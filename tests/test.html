@@ -1,0 +1,60 @@
+<!doctype html><meta charset="utf-8"><title>Tests</title><body><script src="../dist/jz-kettle-card.js"></script><script src="fake-hass.js"></script><script>
+// Open in a browser: the page ends with "PASS" or lists what failed.
+const out = [], eq = (name, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); out.push(g === w ? `ok   ${name}` : `FAIL ${name}: got ${g}, wanted ${w}`); };
+const $ = (c, s) => c.shadowRoot.querySelector(s), wait = (ms) => new Promise((r) => setTimeout(r, ms)), text = (c, s) => $(c, s)?.textContent.trim();
+const take = () => calls.splice(0), throws = (f) => { try { f(); return false; } catch { return true; } };
+(async () => {
+  let c = card(FULL, fakeHass(54, "idle"));
+  eq("idle text", [text(c, "#temp"), text(c, "#state"), text(c, "#main")], ["54", "Idle", "Boil"]);
+  eq("default presets fit the target's range", [...c.shadowRoot.querySelectorAll("[data-preset]")].map((b) => b.dataset.preset), ["70", "80", "90", "99"]);
+  $(c, "[data-preset='80']").click(); eq("preset only selects", [text(c, "#main"), take()], ["Heat to 80°", []]);
+  $(c, "[data-step=target][data-dir='1']").click(); eq("plus", text(c, "#main"), "Heat to 81°");
+  $(c, "#main").click(); eq("asks about water first", [text(c, "#main"), take()], ["Water inside? Tap to confirm", []]);
+  $(c, "#main").click(); await wait(1200);
+  eq("start sets target, then switches on", take(), [["number", "set_value", { entity_id: "number.kettle_target_temperature", value: 81 }], ["switch", "turn_on", { entity_id: "switch.kettle" }]]);
+  await wait(2700); eq("refresh after start", take(), [["homeassistant", "update_entity", { entity_id: ["sensor.kettle_status", "switch.kettle", "sensor.kettle_temperature"] }]]);
+  $(c, "[data-toggle=do_not_disturb]").click(); eq("toggle", take(), [["switch", "toggle", { entity_id: "switch.kettle_do_not_disturb" }]]);
+  let info; addEventListener("hass-more-info", (e) => { info = e.detail.entityId; }); $(c, "#dial").click(); eq("details", info, "sensor.kettle_temperature");
+  eq("keep-warm settings hidden while off", $(c, "#warm").hidden, true);
+
+  c = card({ ...FULL, model: "classic" }, fakeHass(67, "heating", { target: 90 }));
+  eq("heating", [text(c, "#state"), text(c, "#main"), $(c, ".wrap").classList.contains("hot")], ["Heating to 90°", "Stop", true]);
+  const img = $(c, ".jug img"); c.hass = fakeHass(68, "heating", { target: 90 }); eq("update keeps the elements", [img === $(c, ".jug img"), text(c, "#temp")], [true, "68"]);
+  $(c, "#main").click(); eq("stop needs one tap", take(), [["switch", "turn_off", { entity_id: "switch.kettle" }]]);
+
+  c = card(FULL, fakeHass(50, "idle", { warm: 1 }));
+  eq("keep-warm settings", [$(c, "#warm").hidden, text(c, "#keep_warm_temperature"), text(c, "#keep_warm_time")], [false, "45°", "24 h"]);
+  await wait(2600); take();
+  const up = $(c, "[data-step=keep_warm_temperature][data-dir='1']"); up.click(); up.click(); await wait(900);
+  eq("quick taps send one value", take(), [["number", "set_value", { entity_id: "number.kettle_keep_warm_temperature", value: 55 }]]);
+
+  c = card({ ...FULL, keep_warm_max: 50 }, fakeHass(50, "idle", { warm: 1 })); for (let i = 0; i < 4; i++) $(c, "[data-step=keep_warm_temperature][data-dir='1']").click();
+  eq("own keep-warm limit", text(c, "#keep_warm_temperature"), "50°"); for (let i = 0; i < 9; i++) $(c, "[data-step=keep_warm_temperature][data-dir='-1']").click();
+  eq("keep warm stops at 40", text(c, "#keep_warm_temperature"), "40°"); await wait(900); take();
+  c = card({ ...FULL, status: undefined }, fakeHass(50, "", { switch: "on" })); eq("without status the switch counts", text(c, "#main"), "Stop");
+  c = card(FULL, fakeHass(97, "idle", { switch: "on" })); eq("status wins over the switch", text(c, "#main"), "Boil");
+  c = card({ ...FULL, heating_states: ["Heat up"] }, fakeHass(50, "heat up")); eq("own heating states", text(c, "#main"), "Stop");
+  c = card(FULL, fakeHass(50, "keep warm")); eq("status with a space", text(c, "#state"), "Keeping warm");
+  c = card({ temperature: FULL.temperature }, fakeHass(50, "")); eq("only a temperature", [text(c, "#temp"), $(c, "#main"), $(c, "[data-preset]"), text(c, "#state")], ["50", null, null, "Idle"]);
+  c = card({ temperature: FULL.temperature, switch: FULL.switch }, fakeHass(50, "")); eq("no target", [text(c, "#main"), $(c, "[data-step]"), $(c, "[data-preset]")], ["Start", null, null]);
+  c = card(FULL, fakeHass("unavailable", "unavailable")); eq("unavailable", [text(c, "#temp"), text(c, "#state"), $(c, ".wrap").classList.contains("off")], ["–", "Unavailable", true]);
+  c = card(FULL, fakeHass("unknown", "idle")); eq("unknown is not 0", text(c, "#temp"), "–");
+  c = card({ ...FULL, model: "classic" }, fakeHass(212, "idle", { f: 1, target: 212 }));
+  eq("Fahrenheit", [[...c.shadowRoot.querySelectorAll("[data-preset]")].map((b) => b.dataset.preset), text(c, "#main"), $(c, ".wrap").style.getPropertyValue("--c")], [["160", "175", "195", "212"], "Boil", "rgb(255,0,30)"]);
+  c = card(FULL, fakeHass(50, "idle", { lang: "pt-PT" })); eq("Portuguese", text(c, "#main"), "Ferver");
+  c = card(FULL, fakeHass(50, "idle", { lang: "xx" })); eq("other languages fall back to English", text(c, "#main"), "Boil");
+
+  take(); c = card({ ...FULL, confirm: false, start_action: { action: "script.boil", data: { goal: "{temperature}", list: ["{temperature}", 1] } }, stop_action: { action: "script.stop" } }, fakeHass(50, "idle", { target: 70 }));
+  $(c, "#main").click(); eq("own start action", take(), [["script", "boil", { goal: 70, list: [70, 1] }]]);
+  c = card({ ...FULL, presets: [{ temperature: 60, name: "<b>Baby</b>" }] }, fakeHass(50, "idle")); eq("names are not HTML", text(c, "[data-preset] small"), "<b>Baby</b>");
+  eq("bad settings are refused", [{}, { ...FULL, model: "nope" }, { ...FULL, switch: "nope" }, { ...FULL, presets: [{ name: "x" }] }].map((x) => throws(() => document.createElement("jz-kettle-card").setConfig(x))), [true, true, true, true]);
+
+  const K = customElements.get("jz-kettle-card"), form = K.getConfigForm();
+  const names = (s) => s.flatMap((x) => (x.schema ? names(x.schema) : [x.name])), fields = names(form.schema);
+  eq("every editor field has a label", fields.filter((n) => form.computeLabel({ name: n }) === n), []);
+  const stub = K.getStubConfig(fakeHass(50, "idle")); eq("finds the kettle by itself", [stub.temperature, stub.status, stub.switch, stub.target, stub.keep_warm], [FULL.temperature, FULL.status, FULL.switch, FULL.target, FULL.keep_warm]);
+  const failed = out.filter((l) => l.startsWith("FAIL"));
+  document.body.innerHTML = `<pre id="result" style="color:#fff">${out.join("\n").replace(/</g, "&lt;")}\n\n${failed.length ? `${failed.length} FAILED` : `PASS (${out.length} checks)`}</pre>`;
+  document.title = failed.length ? "FAILED" : "PASS";
+})();
+</script>
