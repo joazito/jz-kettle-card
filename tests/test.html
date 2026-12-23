@@ -53,6 +53,13 @@ const take = () => calls.splice(0), throws = (f) => { try { f(); return false; }
   c = card({ ...FULL, model: "classic" }, fakeHass(212, "idle", { f: 1, target: 212 }));
   eq("Fahrenheit", [[...c.shadowRoot.querySelectorAll("[data-preset]")].map((b) => b.dataset.preset), text(c, "#main"), $(c, ".wrap").style.getPropertyValue("--c")], [["160", "175", "195", "212"], "Boil", "rgb(255,0,30)"]);
   c = card(FULL, fakeHass(50, "idle", { lang: "pt-PT" })); eq("Portuguese", text(c, "#main"), "Ferver");
+  for (const [lang, stop] of [["en", "Stop"], ["pt", "Parar"], ["es", "Parar"], ["fr", "Arrêter"], ["de", "Stopp"], ["it", "Ferma"], ["nl", "Stop"]]) {
+    c = card(FULL, fakeHass(50, "heating", { lang })); eq(lang + ": stop", text(c, "#main"), stop);
+    c = card(FULL, fakeHass(50, "idle", { lang, target: 70 })); c.style.cssText = "display:block;width:300px";
+    const wide = () => [...c.shadowRoot.querySelectorAll(".main,.round,[data-preset],[data-toggle]")].filter((b) => b.offsetWidth && (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1)).map((b) => b.textContent.trim());
+    eq(lang + ": buttons fit", wide(), []); $(c, "#main").click(); eq(lang + ": question fits", wide(), []);
+    c._wait = undefined; c._ask = false; c._failed = true; c._render(); eq(lang + ": no-answer text fits", wide(), []);
+  }
   c = card(FULL, fakeHass(50, "idle", { lang: "xx" })); eq("other languages fall back to English", text(c, "#main"), "Boil");
 
   take(); c = card({ ...FULL, confirm: false, start_action: { action: "script.boil", data: { goal: "{temperature}", list: ["{temperature}", 1] } }, stop_action: { action: "script.stop" } }, fakeHass(50, "idle", { target: 70 }));

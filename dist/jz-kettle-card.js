@@ -17,6 +17,36 @@ const TEXT = {
     keep: "Manter quente", quiet: "Não incomodar", temperature: "Temperatura", duration: "Duração", less: "menos", more: "mais",
     green: "Chá verde", white: "Chá branco", coffee: "Café", starting: "A ligar…", stopping: "A parar…", failed: "A chaleira não respondeu", details: "Detalhes da temperatura",
   },
+  es: {
+    idle: "En reposo", heating: "Calentando", heating_to: "Calentando a {t}", boiling: "Hirviendo", keep_warm: "Manteniendo caliente", cooling_down: "Enfriándose",
+    lifted: "Fuera de la base", offline: "No disponible", stop: "Parar", start: "Encender", boil: "Hervir", heat_to: "Calentar a {t}", confirm: "¿Tiene agua? Confirmar",
+    keep: "Mantener caliente", quiet: "No molestar", temperature: "Temperatura", duration: "Duración", less: "menos", more: "más",
+    green: "Té verde", white: "Té blanco", coffee: "Café", starting: "Encendiendo…", stopping: "Parando…", failed: "El hervidor no responde", details: "Detalles de la temperatura",
+  },
+  fr: {
+    idle: "En veille", heating: "En chauffe", heating_to: "Chauffe à {t}", boiling: "En ébullition", keep_warm: "Maintien au chaud", cooling_down: "Refroidissement",
+    lifted: "Hors du socle", offline: "Indisponible", stop: "Arrêter", start: "Démarrer", boil: "Faire bouillir", heat_to: "Chauffer à {t}", confirm: "Il y a de l'eau ? Confirmer",
+    keep: "Garder au chaud", quiet: "Ne pas déranger", temperature: "Température", duration: "Durée", less: "moins", more: "plus",
+    green: "Thé vert", white: "Thé blanc", coffee: "Café", starting: "Démarrage…", stopping: "Arrêt…", failed: "La bouilloire ne répond pas", details: "Détails de la température",
+  },
+  de: {
+    idle: "Bereit", heating: "Heizt", heating_to: "Heizt auf {t}", boiling: "Kocht", keep_warm: "Hält warm", cooling_down: "Kühlt ab",
+    lifted: "Nicht auf der Basis", offline: "Nicht verfügbar", stop: "Stopp", start: "Start", boil: "Kochen", heat_to: "Auf {t} erhitzen", confirm: "Wasser drin? Bestätigen",
+    keep: "Warmhalten", quiet: "Nicht stören", temperature: "Temperatur", duration: "Dauer", less: "weniger", more: "mehr",
+    green: "Grüner Tee", white: "Weißer Tee", coffee: "Kaffee", starting: "Startet…", stopping: "Stoppt…", failed: "Wasserkocher antwortet nicht", details: "Temperaturdetails",
+  },
+  it: {
+    idle: "Inattivo", heating: "In riscaldamento", heating_to: "Riscalda a {t}", boiling: "In ebollizione", keep_warm: "Mantiene in caldo", cooling_down: "In raffreddamento",
+    lifted: "Fuori dalla base", offline: "Non disponibile", stop: "Ferma", start: "Avvia", boil: "Bollire", heat_to: "Scalda a {t}", confirm: "C'è acqua? Conferma",
+    keep: "Tieni in caldo", quiet: "Non disturbare", temperature: "Temperatura", duration: "Durata", less: "meno", more: "più",
+    green: "Tè verde", white: "Tè bianco", coffee: "Caffè", starting: "Avvio…", stopping: "Arresto…", failed: "Il bollitore non risponde", details: "Dettagli della temperatura",
+  },
+  nl: {
+    idle: "Inactief", heating: "Verwarmt", heating_to: "Verwarmt tot {t}", boiling: "Kookt", keep_warm: "Houdt warm", cooling_down: "Koelt af",
+    lifted: "Van de basis", offline: "Niet beschikbaar", stop: "Stop", start: "Start", boil: "Koken", heat_to: "Verwarm tot {t}", confirm: "Zit er water in? Bevestig",
+    keep: "Warmhouden", quiet: "Niet storen", temperature: "Temperatuur", duration: "Duur", less: "minder", more: "meer",
+    green: "Groene thee", white: "Witte thee", coffee: "Koffie", starting: "Starten…", stopping: "Stoppen…", failed: "Waterkoker reageert niet", details: "Temperatuurdetails",
+  },
 };
 
 const LEN = 2 * Math.PI * 100 * 0.75; // length of the 270-degree dial arc
@@ -185,6 +215,7 @@ small{display:block;font-size:11px;line-height:1.3;color:var(--dim);white-space:
 .waiting .track{stroke:var(--w);animation:blink 1.4s ease-in-out infinite}
 .wrap{--w:#ff6d00}.waiting.hot{--w:#e53935}
 .main.fail{background:#6d4c41}
+.wrap .main{padding:0 12px}
 @keyframes spin{to{transform:rotate(1turn)}}
 @keyframes blink{50%{opacity:.45}}
 @media (prefers-reduced-motion:reduce){.waiting .main,.waiting .main::before,.waiting .track{animation:none}}

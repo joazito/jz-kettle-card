@@ -9,7 +9,8 @@ A Home Assistant dashboard card that shows and controls a smart kettle. The kett
 - Asks whether there is water inside before it starts heating
 - Shows when a command was sent and the kettle hasn't answered yet, and says so if no answer comes
 - Optional keep-warm, do-not-disturb and "off the base" support
-- Celsius and Fahrenheit, light and dark themes, English and Portuguese
+- Celsius and Fahrenheit, light and dark themes
+- English, Portuguese, Spanish, French, German, Italian and Dutch, following your Home Assistant language (corrections are welcome)
 - Visual editor, no other cards needed
 
 It works with ordinary sensor, switch and number entities, so it doesn't depend on one brand. **So far it has only been used with a Xiaomi Smart Kettle 2 Pro.** Reports about other kettles are welcome.
