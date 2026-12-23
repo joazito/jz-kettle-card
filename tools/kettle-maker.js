@@ -36,7 +36,7 @@ ${[["kettle", "Kettle on its base", "Needed. The background must be transparent.
 <p class="note" id="note" role="status" style="margin-top:12px"></p></section>
 <section class="work" hidden><h2>2. Paint what should change colour</h2>
 <div class="bar" id="tools">${[["fill", "Fill"], ["paint", "Paint"], ["erase", "Erase"], ["number", "Place number"], ["spout", "Place steam"]].map(([id, t]) => `<button data-tool="${id}">${t}</button>`).join("")}</div>
-<div class="bar"><label class="row" style="margin:0"><span id="sizeName"></span><input type="range" id="size" min="4" max="120" value="40"></label><button id="undo">Undo</button><button id="clear">Clear</button></div>
+<div class="bar"><label class="row" style="margin:0"><span id="sizeName"></span><input type="range" id="size" min="4" max="120" value="40"></label><button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Y or Ctrl+Shift+Z">Redo</button><button id="clear">Clear</button></div>
 <p id="hint"></p><canvas id="edit" width="${W}" height="${H}" aria-label="Kettle editor"></canvas></section>
 <section class="work" hidden><h2>3. See it work</h2><label class="row"><input type="checkbox" id="dark"> It is a black or dark kettle</label><div class="cards" id="cards"></div></section>
 <section class="work wide ends" hidden>
@@ -53,7 +53,7 @@ const ctx2 = (c) => c.getContext("2d", { willReadFrequently: true });
 const HINT = { fill: "Tap the body of the kettle. Similar colours next to it are filled too; the slider sets how far it reaches.",
   paint: "Paint over the body. Paint outside the kettle is ignored.", erase: "Rub out what should keep its own colour, such as the handle or the lid.",
   number: "Tap where the middle of the temperature should be.", spout: "Tap the tip of the spout, where steam comes out." };
-const S = { pics: {}, tool: "fill", sizes: { fill: 40, paint: 40, erase: 40 }, undo: [], moved: {}, dark: false };
+const S = { pics: {}, tool: "fill", sizes: { fill: 40, paint: 40, erase: 40 }, undo: [], redo: [], moved: {}, given: [], dark: false };
 const mask = canvas(), shown = {};
 
 // ---- Reading pictures ----
@@ -125,10 +125,10 @@ async function setPicture(which, blob) {
   }
   const edge = [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]].filter(([x, y]) => ctx2(c).getImageData(x, y, 1, 1).data[3] > 200).length;
   note(edge > 2 ? "The background of that picture isn't transparent, so all of it counts as kettle. Remove the background first: most phones can do it when you hold a finger on the object in a photo." : "");
-  if (which === "kettle") { S.pics = {}; S.moved = {}; S.undo = []; ctx2(mask).clearRect(0, 0, W, H); document.querySelectorAll(".drop").forEach((d) => d.classList.remove("has")); }
-  else if (which === "mask") keep();
+  if (S.pics.kettle) keep();
+  if (which === "kettle") { S.pics = {}; S.moved = {}; S.given = []; ctx2(mask).clearRect(0, 0, W, H); }
   S.pics[which] = c;
-  $(`[data-pic=${which}]`).classList.add("has");
+  S.given = [...S.given, which];
   place();
   if (which === "mask") delete S.pics.mask; // from here on it is ordinary paint
   document.querySelectorAll(".work").forEach((e) => (e.hidden = false));
@@ -136,8 +136,23 @@ async function setPicture(which, blob) {
 }
 const note = (t) => { $("#note").textContent = t; };
 
+// ---- Undo: every action calls keep() before it changes anything ----
+const snapshot = () => ({ mask: ctx2(mask).getImageData(0, 0, W, H), pics: { ...S.pics }, moved: { ...S.moved }, given: S.given, dark: S.dark });
+function keep() { S.undo.push(snapshot()); S.redo = []; if (S.undo.length > 25) S.undo.shift(); }
+function travel(from, to) {
+  if (last || !from.length) return; // not in the middle of a stroke
+  to.push(snapshot());
+  const { mask: m, ...rest } = from.pop();
+  Object.assign(S, rest);
+  ctx2(mask).putImageData(m, 0, 0);
+  $("#dark").checked = S.dark;
+  note("");
+  place();
+  update();
+}
+const undo = () => travel(S.undo, S.redo), redo = () => travel(S.redo, S.undo);
+
 // ---- Painting ----
-function keep() { S.undo.push(ctx2(mask).getImageData(0, 0, W, H)); if (S.undo.length > 12) S.undo.shift(); }
 function fill([px, py]) {
   const d = ctx2(shown.kettle).getImageData(0, 0, W, H).data, start = Math.round(py) * W + Math.round(px), [r, g, b, a] = d.slice(start * 4, start * 4 + 4);
   if (!(a > 40)) return;
@@ -168,7 +183,7 @@ function stroke(from, to) {
 let last;
 const edit = $("#edit"), at = (e) => { const r = edit.getBoundingClientRect(); return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * H) / r.height]; };
 function down(p) {
-  if (S.tool in S.sizes) keep();
+  keep();
   if (S.tool === "fill") fill(p); else if (S.tool in S.sizes) stroke(p, p); else S.moved[S.tool] = p.map(Math.round);
   update();
 }
@@ -200,7 +215,7 @@ function draw() {
   g.globalAlpha = .5; g.drawImage(tint, 0, 0); g.globalAlpha = 1;
   for (const [p, label] of [[l.info.number, "88°"], [l.info.spout, "steam"]]) {
     g.font = `500 ${label === "steam" ? 26 : 64}px Roboto,"Segoe UI",sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
-    g.lineWidth = 6; g.strokeStyle = "#000"; g.fillStyle = "#fff"; g.strokeText(label, ...p); g.fillText(label, ...p);
+    g.lineWidth = 6; g.strokeStyle = "#000"; g.fillStyle = "#fff"; const x = Math.min(W - 44, Math.max(44, p[0])); g.strokeText(label, x, p[1]); g.fillText(label, x, p[1]);
   }
 }
 const ids = { temperature: "sensor.kettle_temperature", status: "sensor.kettle_status", lifted: "binary_sensor.kettle_lifted" };
@@ -224,6 +239,8 @@ function update() {
   if (!shown.kettle) return;
   draw();
   $("#undo").disabled = !S.undo.length;
+  $("#redo").disabled = !S.redo.length;
+  document.querySelectorAll(".drop").forEach((d) => d.classList.toggle("has", S.given.includes(d.dataset.pic)));
   $("#share").disabled = !($("#name").value.trim() && $("#rights").checked && look().painted);
   clearTimeout(timer); timer = setTimeout(preview, 250);
 }
@@ -281,9 +298,16 @@ function choose(tool) {
 }
 $("#tools").addEventListener("click", (e) => e.target.dataset.tool && choose(e.target.dataset.tool));
 $("#size").addEventListener("input", (e) => { S.sizes[S.tool] = Number(e.target.value); });
-$("#undo").addEventListener("click", () => { if (S.undo.length) ctx2(mask).putImageData(S.undo.pop(), 0, 0); update(); });
+$("#undo").addEventListener("click", undo);
+$("#redo").addEventListener("click", redo);
+addEventListener("keydown", (e) => {
+  const k = e.key.toLowerCase();
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || (k !== "z" && k !== "y") || e.target.matches?.("input[type=text]")) return; // the name field has its own undo
+  e.preventDefault();
+  k === "y" || e.shiftKey ? redo() : undo();
+});
 $("#clear").addEventListener("click", () => { keep(); ctx2(mask).clearRect(0, 0, W, H); update(); });
-$("#dark").addEventListener("change", (e) => { S.dark = e.target.checked; update(); });
+$("#dark").addEventListener("change", (e) => { keep(); S.dark = e.target.checked; update(); });
 for (const id of ["#name", "#rights"]) $(id).addEventListener("input", update);
 $("#mine").addEventListener("click", async () => download(await mineFiles(), "kettle.zip"));
 $("#share").addEventListener("click", async () => download(await shareFiles(), slug($("#name").value) + ".zip"));

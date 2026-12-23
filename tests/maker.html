@@ -30,7 +30,21 @@ const BODY = '<path d="M120 120h160l30 190h-220z" fill="#eee"/>', REST = '<path 
   eq("previews", maker.cards.map((c) => c.shadowRoot.querySelector("#temp").textContent), ["54", "99", "82", "–"]);
   eq("without a base picture the whole kettle fades", !!maker.cards[3].shadowRoot.querySelector(".k.whole"), true);
   await maker.setPicture("base", svg(REST, 400, 300)); eq("different shape", noteText().includes("different shape"), true);
-  maker.choose("spout"); maker.down([90, 100]); eq("steam placed", maker.look().info.spout, [90, 100]);
+  // Every action can be undone and redone, by button or keyboard
+  const pixels = () => maker.look().mask.getContext("2d").getImageData(0, 0, 720, 800).data.reduce((a, v, n) => (n % 4 === 3 && v ? (a * 31 + n + v) % 1e9 : a), 0);
+  const now = () => JSON.stringify([pixels(), maker.look().info, maker.look().painted, maker.S.given]), press = (key, o = {}, on = document.body) => on.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: true, bubbles: true, cancelable: true, ...o }));
+  maker.S.undo.length = 0; const seen = [now()], step = async (f) => { await f(); seen.push(now()); };
+  await step(() => { maker.choose("number"); maker.down([200, 500]); }); await step(() => { maker.choose("spout"); maker.down([60, 90]); });
+  await step(() => $("#dark").click()); await step(() => { maker.choose("erase"); maker.down([330, 300]); });
+  await step(() => $("#clear").click()); await step(() => { maker.choose("paint"); maker.down([330, 430]); });
+  await step(() => maker.setPicture("mask", svg(BODY))); await step(() => maker.setPicture("base", svg(REST))); await step(() => maker.setPicture("kettle", svg(REST)));
+  eq("every step changed something", new Set(seen).size, seen.length);
+  const back = [now()]; while (maker.S.undo.length) { press("z"); back.unshift(now()); } eq("Ctrl+Z undoes each step", back.map((x, n) => x === seen[n]), seen.map(() => true));
+  eq("nothing left to undo", [$("#undo").disabled, $("#redo").disabled, $("#dark").checked], [true, false, false]);
+  for (let n = 1; n < seen.length; n++) { n % 3 ? press(n % 3 === 1 ? "y" : "Z", { shiftKey: n % 3 === 2 }) : $("#redo").click(); eq("redo " + n, now() === seen[n], true); }
+  $("#undo").click(); press("z", {}, $("#name")); eq("the name field keeps its own undo", now() === seen[seen.length - 2], true);
+  while (maker.S.undo.length) press("z", { ctrlKey: false, metaKey: true }); eq("Cmd+Z on a Mac", now() === seen[0], true);
+  maker.choose("spout"); maker.down([90, 100]); eq("a new action ends redo", $("#redo").disabled, true); eq("steam placed", maker.look().info.spout, [90, 100]);
 
   // The built-in classic kettle through the maker: PNG kettle, WebP base, half-size mask. Same positions as Blender measured.
   await maker.setPicture("kettle", await picture([m.base, m.jug], "image/png")); await maker.setPicture("base", await picture([m.base], "image/webp"));
