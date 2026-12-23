@@ -132,13 +132,23 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .at{transform:translate(-50%,-50%);color:var(--jz-kettle-number-color,#23282c)}
 .long .at .temp{font-size:36px}
 .hot .at{color:#fff;text-shadow:0 1px 5px rgba(90,0,0,.55)}
-.plain{position:absolute;inset:0 0 14px;display:grid;place-items:center}
+/* Plain dial: the disc itself fills with bubbles while heating */
+.plain{position:absolute;left:36px;top:36px;width:208px;height:208px;border-radius:50%;display:grid;place-items:center;padding-bottom:22px}
+.plain+.state{top:174px;bottom:auto;font-size:14px}
+.hot .plain,.hot .plain+.state{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.45)}
+.hot .plain{background:radial-gradient(circle at 25% 40%,rgba(255,255,255,.5) 0 2.5px,transparent 3.5px) 0 0/53px 47px,
+    radial-gradient(circle at 70% 60%,rgba(255,255,255,.35) 0 4px,transparent 5px) 0 0/87px 62px,
+    radial-gradient(circle at 45% 75%,rgba(255,255,255,.4) 0 2px,transparent 3px) 0 0/38px 39px,
+    linear-gradient(0deg,#d50000,#ff6d00);
+  animation:bubbles var(--b,3s) linear infinite,pulse var(--g,1.6s) ease-in-out infinite}
 .plain .temp{font-size:76px;font-weight:300;letter-spacing:-3px}
 .state{position:absolute;left:0;right:0;bottom:0;font-size:13px;color:var(--dim)}
 @keyframes rise{0%{transform:translateY(0);opacity:0}12%{opacity:.7}80%{opacity:.55}100%{transform:translateY(var(--rise));opacity:0}}
 @keyframes glow{0%,100%{opacity:.55;transform:scale(.96)}50%{opacity:1;transform:scale(1.06)}}
+@keyframes bubbles{from{background-position:0 0,0 0,0 0,0 0}to{background-position:0 -94px,0 -186px,0 -78px,0 0}}
+@keyframes pulse{0%,100%{box-shadow:0 0 5px 0 rgba(255,60,30,.45)}50%{box-shadow:0 0 26px 6px rgba(255,60,30,.8)}}
 @keyframes steam{0%{opacity:0;transform:translate(0,4px) scale(.5)}30%{opacity:.8}100%{opacity:0;transform:translate(-10px,-34px) scale(1.5)}}
-@media (prefers-reduced-motion:reduce){.hot .core,.hot .bub,.boil .steam i{animation:none}.hot .bub{opacity:.5;transform:translateY(calc(var(--o)*var(--rise)))}}
+@media (prefers-reduced-motion:reduce){.hot .core,.hot .plain,.hot .bub,.boil .steam i{animation:none}.hot .bub{opacity:.5;transform:translateY(calc(var(--o)*var(--rise)))}}
 .grid{display:grid;gap:8px;grid-auto-columns:1fr;grid-auto-flow:column}
 .presets{grid-auto-flow:row;grid-template-columns:repeat(var(--n),1fr)}
 .tile{background:var(--soft);border-radius:18px;transition:background .2s,color .2s;min-width:0}

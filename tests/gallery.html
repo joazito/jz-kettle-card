@@ -2,9 +2,11 @@
 const m = (model, extra) => ({ ...FULL, model, ...extra });
 const small = { temperature: FULL.temperature, status: FULL.status };
 const sets = {
-  models: () => { card(m("xiaomi-2-pro"), fakeHass(54, "idle")); card(m("classic"), fakeHass(78, "heating", { target: 90 })); card(m("gooseneck"), fakeHass(88, "idle", { target: 90 })); card(m("dial"), fakeHass(67, "idle", { target: 80 })); },
+  models: () => { card(m("xiaomi-2-pro"), fakeHass(54, "idle")); card(m("classic"), fakeHass(78, "heating", { target: 90 })); card(m("gooseneck"), fakeHass(88, "idle", { target: 90 })); card(m("dial"), fakeHass(67, "heating", { target: 80 })); },
   states: () => { for (const x of ["xiaomi-2-pro", "classic", "gooseneck", "dial"]) { const c = { ...small, model: x, lifted: FULL.lifted };
     card(c, fakeHass(19, "idle")); card(c, fakeHass(97, "idle", { lifted: 1 })); card(c, fakeHass(99, "boiling"), 1); card(c, fakeHass(75, "keep_warm"), 1); } },
+  dial: () => { const c = { ...small, model: "dial", target: FULL.target }; card(c, fakeHass(54, "idle")); card(c, fakeHass(67, "heating", { target: 90 }));
+    card(c, fakeHass(99, "boiling"), 1); card(c, fakeHass(208, "heating", { f: 1, target: 212, lang: "pt" })); },
   options: () => { card(m("classic", { name: "Kitchen" }), fakeHass(208, "heating", { f: 1, target: 212 })); card(m("xiaomi-2-pro"), fakeHass(75, "idle", { lang: "pt", warm: 1, target: 80 }), 1);
     const svg = (s) => "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">${s}</svg>`);
     const jar = '<rect x="45" y="50" width="100" height="135" rx="18"', image = svg(jar + ' fill="#eee"/><path d="M145 80h30v70h-30" fill="none" stroke="#555" stroke-width="12"/>'), mask = svg(jar + "/>");
