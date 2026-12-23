@@ -65,11 +65,15 @@ presets:
 
 ### Your own picture
 
-Set `image` to a square picture with a transparent background, for example `/local/kettle.png` for a file in `/config/www/`.
+Any picture your browser can show will do, such as PNG, WebP or SVG, as long as the background is transparent. Set `image` to it, for example `/local/kettle.png` for a file in `/config/www/`. The ring and the glow then change colour with the water.
 
-To colour the kettle itself, add a `mask`: a picture of the same size that is opaque only where the colour and the bubbles should appear. This works best on a white or light kettle. For a black one, set `dark: true`: it then glows in the colour instead of being tinted. Without a mask, only the ring and the glow change colour.
+To colour the kettle itself and add bubbles, use the **kettle maker**. [Download this project](https://github.com/joazito/jz-kettle-card/archive/refs/heads/main.zip), unzip it and open `tools/kettle-maker.html` in a browser. There is nothing to install, and your pictures stay on your device.
 
-`number_x` and `number_y` place the temperature, in percent from the top left. To change its colour, set the CSS variable `--jz-kettle-number-color`.
+1. Drop in a picture of your kettle.
+2. Tap or paint the part that should change colour, and place the number.
+3. See it idle, boiling and lifted, then download the files and the lines for your card.
+
+By hand, that is a `mask`: a picture of the same size that is opaque only where the colour goes. Set `dark: true` for a black kettle, so it glows in the colour instead of being tinted. `number_x` and `number_y` place the temperature, in percent from the top left. To change its colour, set the CSS variable `--jz-kettle-number-color`.
 
 ### Kettles that need their own action
 
@@ -90,16 +94,15 @@ Kettles that Home Assistant exposes as a `water_heater` or `climate` entity aren
 
 The card can't tell whether there is water in the kettle. It asks before heating, but it relies on your answer. Don't turn `confirm` off unless your kettle protects itself from boiling dry.
 
-## Add a kettle model
+## Share your kettle
 
-Each look is a folder in `models/`: a Blender script (`model.py`), the rendered layers and their measurements.
+New looks for everyone are welcome. In the kettle maker, fill in the name under *Share it with everyone*, then attach the download to a [new issue](https://github.com/joazito/jz-kettle-card/issues/new). A second picture of only the base is optional: it stays in view while the kettle is lifted.
 
-1. Copy `models/classic` to a new folder and change `model.py`.
-2. Preview it: `blender -b --factory-startup -P tools/render.py -- my-kettle preview`
-3. Render it: the same command with `final`.
-4. Set its `name` in `model.json` (and `"dark": true` for a dark one), run `python tools/build.py`, and open `tests/test.html` and `tests/gallery.html#states` in a browser.
+Please use pictures you made yourself or that are free to reuse, without logos. Most product photos aren't.
 
-Please leave out logos, and don't use product photos you don't have the rights to.
+**As a pull request:** unzip the download into `models/`, run `python tools/build.py` and check `tests/gallery.html?your-kettle#states` in a browser. A look may take up to 100 KB, because everyone downloads all of them.
+
+**In 3D:** the built-in looks were made with Blender, which is optional. Copy `models/classic`, change `model.py`, and run `blender -b --factory-startup -P tools/render.py -- your-kettle preview`, then the same with `final`.
 
 ## Licence
 

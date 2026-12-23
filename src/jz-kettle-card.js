@@ -101,7 +101,7 @@ function kettle(c) {
   const steam = (x, y) => `<span class="steam" style="left:${x}%;top:${y}%"><i></i><i></i><i></i></span>`;
   if (c.image) {
     const [nx, ny] = [c.number_x ?? 50, c.number_y ?? 50];
-    return `<span class="k own ${c.dark ? "dark" : ""}" style="left:${MID - 98}px;top:${MID - 98}px;width:196px;height:196px;${c.mask ? mask(c.mask) : ""}">
+    return `<span class="k own whole ${c.dark ? "dark" : ""}" style="left:${MID - 98}px;top:${MID - 98}px;width:196px;height:196px;${c.mask ? mask(c.mask) : ""}">
       <span class="jug"><img src="${esc(c.image)}" alt="">${c.mask ? paint + bubbles(720, 720, [60, 60, 660, 690]) : ""}
       <span style="position:absolute;left:${Number(nx)}%;top:${Number(ny)}%" class="at">${temperatureText}</span></span></span>`;
   }
@@ -110,7 +110,7 @@ function kettle(c) {
   const [cx, cy, r] = m.circle, s = FIT / r, pc = ([x, y]) => [(x / 7.2).toFixed(2), (y / 8).toFixed(2)];
   const [nx, ny] = pc(m.number), img = (n) => (m[n] ? `<img src="${m[n]}" alt="">` : "");
   const [b0, b1, bottom] = m.base_box, shadow = `left:${(b0 / 7.2 + 2).toFixed(1)}%;width:${((b1 - b0) / 7.2 + 4).toFixed(1)}%;top:${(bottom / 8 - 8.5).toFixed(1)}%`;
-  return `<span class="k ${m.dark ? "dark" : ""}" style="left:${(MID - cx * s).toFixed(1)}px;top:${(MID - cy * s).toFixed(1)}px;width:${(720 * s).toFixed(1)}px;height:${(800 * s).toFixed(1)}px;${mask(m.mask)}">
+  return `<span class="k ${m.dark ? "dark" : ""} ${m.picture ? "own" : ""} ${m.base ? "" : "whole"}" style="left:${(MID - cx * s).toFixed(1)}px;top:${(MID - cy * s).toFixed(1)}px;width:${(720 * s).toFixed(1)}px;height:${(800 * s).toFixed(1)}px;${mask(m.mask)}">
     <span class="shadow" style="${shadow}"></span>    ${img("base")}<span class="jug">${img("jug")}${paint}${bubbles(720, 800, m.body)}
     <span class="at" style="position:absolute;left:${nx}%;top:${ny}%">${temperatureText}</span></span>${img("front")}
     ${m.display ? `<svg viewBox="0 0 720 800"><g id="disp" transform="matrix(${m.display.join(" ")})"/></svg>` : ""}${steam(...pc(m.spout))}</span>`;
@@ -142,7 +142,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .jug{isolation:isolate;transition:transform .6s ease-in,opacity .5s ease-in}
 /* Off the base: the kettle leaves, and with it the temperature, which it cannot measure there */
 .lift .jug{transform:translateY(-45px);opacity:0}
-.lift .own .jug{transform:none;opacity:.3}
+.lift .whole .jug{transform:none;opacity:.3}
 .lift .plain .temp{opacity:.35}
 .arc,.core{transition:stroke-dasharray .8s ease,stroke .8s ease,opacity .5s}
 .lift .arc,.lift .core{opacity:0}
@@ -523,6 +523,7 @@ class JzKettleCard extends HTMLElement {
 }
 
 if (!customElements.get("jz-kettle-card")) {
+  JzKettleCard.models = MODELS; // the kettle maker adds its preview here
   customElements.define("jz-kettle-card", JzKettleCard);
   window.customCards = window.customCards || [];
   window.customCards.push({ type: "jz-kettle-card", name: "Kettle card", preview: true,

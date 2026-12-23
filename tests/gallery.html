@@ -7,7 +7,7 @@ const sets = {
   waiting: () => { for (const [model, t, s, light] of [["classic-black", 40, "idle"], ["classic-black", 71, "heating"], ["dial", 40, "idle", 1], ["dial", 71, "heating", 1]]) {
     const c = card(m(model, { confirm: false }), fakeHass(t, s, { target: 90 }), light); c.shadowRoot.querySelector("#main").click(); } },
   languages: () => { for (const lang of ["es", "fr", "de", "it", "nl"]) { const c = card(m("classic"), fakeHass(62, "idle", { lang, target: 70 })); c.shadowRoot.querySelector("#main").click(); } },
-  states: () => { for (const x of (location.search ? ["classic-black", "gooseneck-black"] : ["xiaomi-2-pro", "classic", "gooseneck", "dial"])) { const c = { ...small, model: x, lifted: FULL.lifted };
+  states: () => { for (const x of (location.search ? location.search.slice(1).split(",") : ["xiaomi-2-pro", "classic", "gooseneck", "dial"])) { const c = { ...small, model: x, lifted: FULL.lifted };
     card(c, fakeHass(19, "idle")); card(c, fakeHass(0, "idle", { lifted: 1 })); card(c, fakeHass(99, "boiling"), 1); card(c, fakeHass(75, "keep_warm"), 1); } },
   dial: () => { const c = { ...small, model: "dial", target: FULL.target }; card(c, fakeHass(54, "idle")); card(c, fakeHass(67, "heating", { target: 90 }));
     card(c, fakeHass(99, "boiling"), 1); card(c, fakeHass(208, "heating", { f: 1, target: 212, lang: "pt" })); },

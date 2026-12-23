@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8"><title>Kettle maker tests</title><body><script src="../dist/jz-kettle-card.js"></script><script src="../tools/kettle-maker.js"></script><script>
+// #shot leaves the page filled in, for a screenshot. Otherwise the results replace it.
+const log = [], eq = (n, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) log.push(`FAIL ${n}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`); else log.push("ok"); };
+const near = (n, got, want, by) => eq(n, got.map((v, i) => Math.abs(v - want[i]) <= by), want.map(() => true));
+const $ = (s) => document.querySelector(s), wait = (ms) => new Promise((r) => setTimeout(r, ms)), noteText = () => $("#note").textContent;
+const svg = (s, w = 400, h = 400) => new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}">${s}</svg>`], { type: "image/svg+xml" });
+const picture = async (urls, type, w = 720, h = 800) => { const c = Object.assign(document.createElement("canvas"), { width: w, height: h });
+  for (const u of urls) { const i = new Image(); i.src = u; await i.decode(); c.getContext("2d").drawImage(i, 0, 0, w, h); } return new Promise((r) => c.toBlob(r, type)); };
+const BODY = '<path d="M120 120h160l30 190h-220z" fill="#eee"/>', REST = '<path d="M285 140h50v130h-30" fill="none" stroke="#333" stroke-width="16"/><rect x="80" y="312" width="240" height="24" rx="10" fill="#555"/>';
+(async () => {
+  const M = customElements.get("jz-kettle-card").models, m = M.classic;
+  await maker.setPicture("mask", svg(BODY)); eq("the kettle comes first", noteText(), "Choose the picture of the kettle first.");
+  await maker.setPicture("kettle", new Blob(["nonsense"], { type: "image/png" })); eq("not a picture", noteText().startsWith("This browser can't open"), true);
+  await maker.setPicture("kettle", svg("")); eq("empty picture", noteText(), "That picture is empty.");
+  await maker.setPicture("kettle", svg('<rect width="400" height="400" fill="#fff"/>' + BODY)); eq("background warning", noteText().includes("isn't transparent"), true);
+
+  // SVG: filling the light body leaves the dark handle and base alone
+  await maker.setPicture("kettle", svg(BODY + REST)); eq("no warning", noteText(), "");
+  eq("nothing painted yet", maker.look().painted, false);
+  const all = maker.look().info.circle;
+  maker.S.sizes.fill = 20; maker.down([330, 430]);
+  let l = maker.look(), f = 692 / (343 - 80); // width of the drawing, 80 to 343, scaled to the frame
+  eq("painted", l.painted, true); near("filled the body only", [l.info.body[2] - l.info.body[0]], [220 * f], 6);
+  $("#undo").click(); eq("undo", maker.look().painted, false);
+  maker.choose("paint"); maker.down([2, 2]); eq("paint outside the kettle is ignored", maker.look().painted, false); $("#clear").click();
+  maker.choose("number"); maker.down([300, 400]); eq("number placed", maker.look().info.number, [300, 400]);
+  maker.choose("fill"); maker.down([330, 430]);
+  await wait(400); eq("YAML", $("#yaml").textContent.split("\n"), ["image: /local/kettle.webp", "mask: /local/kettle-mask.webp", "number_x: 43", "number_y: 50"]);
+  eq("own files", Object.keys(await maker.mineFiles()), ["kettle.webp", "kettle-mask.webp"]);
+  eq("previews", maker.cards.map((c) => c.shadowRoot.querySelector("#temp").textContent), ["54", "99", "82", "–"]);
+  eq("without a base picture the whole kettle fades", !!maker.cards[3].shadowRoot.querySelector(".k.whole"), true);
+  await maker.setPicture("base", svg(REST, 400, 300)); eq("different shape", noteText().includes("different shape"), true);
+  maker.choose("spout"); maker.down([90, 100]); eq("steam placed", maker.look().info.spout, [90, 100]);
+
+  // The built-in classic kettle through the maker: PNG kettle, WebP base, half-size mask. Same positions as Blender measured.
+  await maker.setPicture("kettle", await picture([m.base, m.jug], "image/png")); await maker.setPicture("base", await picture([m.base], "image/webp"));
+  await maker.setPicture("mask", await picture([m.mask], "image/png", 360, 400)); eq("no complaints", noteText(), "");
+  const i = maker.look().info, k = i.circle[2] / m.circle[2], move = ([x, y]) => [i.circle[0] + (x - m.circle[0]) * k, i.circle[1] + (y - m.circle[1]) * k];
+  near("body, top left", i.body.slice(0, 2), move(m.body), 8); near("body, bottom right", i.body.slice(2), move(m.body.slice(2)), 8);
+  near("base", [i.base_box[0], i.base_box[2]], move([m.base_box[0], m.base_box[2]]), 8); near("spout", i.spout, move(m.spout), 40); near("number", i.number, move(m.number), 30);
+  eq("share needs a name and a promise", $("#share").disabled, true);
+  $("#name").value = "Tést Kettle 1"; $("#rights").checked = true; $("#name").dispatchEvent(new Event("input")); eq("ready to share", $("#share").disabled, false);
+  const files = await maker.shareFiles(); eq("shared files", Object.keys(files), ["test-kettle-1/model.json", "test-kettle-1/jug.webp", "test-kettle-1/mask.webp", "test-kettle-1/base.webp"]);
+  await wait(400); eq("with a base picture only the kettle leaves", !!maker.cards[3].shadowRoot.querySelector(".k.whole"), false);
+  if (location.hash === "#shot") return;
+  const url = await new Promise((r) => { const x = new FileReader(); x.onload = () => r(x.result); x.readAsDataURL(maker.zip(files)); });
+  const bad = log.filter((x) => x !== "ok");
+  document.body.innerHTML = `<pre id="result">${bad.length ? bad.join("\n") + `\n${bad.length} FAILED` : `PASS (${log.length} checks)`}</pre><pre id="zip">${url.split(",")[1]}</pre>`;
+})().catch((e) => { document.body.innerHTML = `<pre id="result">FAIL ${e.stack}</pre>`; });
+</script>
