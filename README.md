@@ -67,7 +67,7 @@ presets:
 
 Any picture your browser can show will do, such as PNG, WebP or SVG, as long as the background is transparent. Set `image` to it, for example `/local/kettle.png` for a file in `/config/www/`. The ring and the glow then change colour with the water.
 
-To colour the kettle itself and add bubbles, use the **kettle maker**. [Download this project](https://github.com/joazito/jz-kettle-card/archive/refs/heads/main.zip), unzip it and open `tools/kettle-maker.html` in a browser. There is nothing to install, and your pictures stay on your device.
+To colour the kettle itself and add bubbles, use the **[kettle maker](https://joazito.github.io/jz-kettle-card/)**. It runs in your browser, and your pictures stay on your device.
 
 1. Drop in a picture of your kettle.
 2. Tap or paint the part that should change colour, and place the number.
@@ -96,9 +96,7 @@ The card can't tell whether there is water in the kettle. It asks before heating
 
 ## Share your kettle
 
-New looks for everyone are welcome. In the kettle maker, fill in the name under *Share it with everyone*, then attach the download to a [new issue](https://github.com/joazito/jz-kettle-card/issues/new). A second picture of only the base is optional: it stays in view while the kettle is lifted.
-
-Please use pictures you made yourself or that are free to reuse, without logos. Most product photos aren't.
+New looks for everyone are welcome. In the [kettle maker](https://joazito.github.io/jz-kettle-card/), fill in the name under *Share it with everyone*, then attach the download to a [new issue](https://github.com/joazito/jz-kettle-card/issues/new). A second picture of only the base is optional: it stays in view while the kettle is lifted.
 
 **As a pull request:** unzip the download into `models/`, run `python tools/build.py` and check `tests/gallery.html?your-kettle#states` in a browser. A look may take up to 100 KB, because everyone downloads all of them.
 
