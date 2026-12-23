@@ -51,6 +51,7 @@ const take = () => calls.splice(0), throws = (f) => { try { f(); return false; }
 
   c = card({ ...FULL, model: "xiaomi-2-pro" }, fakeHass(97, "idle", { lifted: 1 })); await wait(800);
   const shown = (s) => getComputedStyle($(c, s)).opacity; eq("off the base only the base is left", [text(c, "#state"), shown(".jug"), shown(".arc"), $(c, "#disp").children.length], ["Off the base", "0", "0", 0]);
+  const d = card({ ...FULL, model: "dial" }, fakeHass(0, "idle", { lifted: 1 })); eq("no number while lifted", [text(d, "#temp"), getComputedStyle($(d, ".temp i")).display], ["–", "none"]);
   c.hass = fakeHass(21, "idle"); $(c, ".jug"); c.shadowRoot.getAnimations().forEach((a) => { if (a.transitionProperty) a.finish(); }); eq("back on the base", [text(c, "#temp"), shown(".jug"), shown(".arc")], ["21", "1", "1"]);
 
   const K = customElements.get("jz-kettle-card"), form = K.getConfigForm();

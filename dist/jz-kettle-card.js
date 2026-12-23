@@ -110,7 +110,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .k img,.k>svg,.paint,.jug{position:absolute;left:0;top:0;width:100%;height:100%}
 .own img{object-fit:contain}
 .jug{isolation:isolate;transition:transform .6s ease-in,opacity .5s ease-in}
-/* Off the base: the kettle leaves, and with it the temperature, which is only the last one measured */
+/* Off the base: the kettle leaves, and with it the temperature, which it cannot measure there */
 .lift .jug{transform:translateY(-45px);opacity:0}
 .lift .own .jug{transform:none;opacity:.3}
 .lift .plain .temp{opacity:.35}
@@ -181,7 +181,7 @@ button:active{filter:brightness(1.25)}
 .step b{font-size:17px;font-weight:500}
 [hidden]{display:none!important}
 .off{opacity:.45}
-.off .arc,.off .temp i{display:none}
+.off .arc,.off .temp i,.lift .temp i{display:none}
 .off button{pointer-events:none}`;
 
 class JzKettleCard extends HTMLElement {
@@ -276,7 +276,7 @@ class JzKettleCard extends HTMLElement {
     for (const [k, on] of Object.entries({ hot, boil: boiling, off: !ok, cold: !(celsius >= 40), lift: lifted, long: ok && Math.round(t) > 99 })) wrap.classList.toggle(k, on);
     wrap.style.setProperty("--c", hot ? "#ff5722" : tempColor(celsius));
     this._$("arc").setAttribute("stroke-dasharray", `${ok ? (LEN * clamp(celsius, 1, 100)) / 100 : 0} 999`);
-    this._$("temp").textContent = ok ? Math.round(t) : "–";
+    this._$("temp").textContent = ok && !lifted ? Math.round(t) : "–"; // a lifted kettle reports nothing useful, often 0
     const disp = this._$("disp");
     if (disp) { // like a real display: lit while active or while the water is still warm
       const shown = ok && !lifted && t >= 0 && (celsius >= 45 || hot) ? Math.round(t) : "";
