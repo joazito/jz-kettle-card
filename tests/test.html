@@ -25,6 +25,13 @@ const take = () => calls.splice(0), throws = (f) => { try { f(); return false; }
   c = card({ ...FULL, model: "classic" }, fakeHass(67, "heating", { target: 90 }));
   eq("heating", [text(c, "#state"), text(c, "#main"), $(c, ".wrap").classList.contains("hot")], ["Heating to 90°", "Stop", true]);
   const img = $(c, ".jug img"); c.hass = fakeHass(68, "heating", { target: 90 }); eq("update keeps the elements", [img === $(c, ".jug img"), text(c, "#temp")], [true, "68"]);
+  const look = (x) => [$(x, ".wrap").style.getPropertyValue("--c"), getComputedStyle($(x, ".fire")).opacity, getComputedStyle($(x, ".bubs")).opacity];
+  for (const model of ["classic", "classic-black"]) {
+    const at = (t, s, o) => card({ ...FULL, model, ...o }, fakeHass(t, s));
+    eq(model + ": red while heating", look(at(60, "heating")), ["#ff5722", "1", "1"]);
+    eq(model + ": same colour both ways", [look(at(60, "heating", { same_colors: true })), look(at(60, "idle"))[0]], [["rgb(255,213,30)", "0", "1"], "rgb(255,213,30)"]);
+    eq(model + ": bubbles show in cold water", getComputedStyle($(at(20, "heating", { same_colors: true }), ".tint")).opacity, "1");
+  }
   $(c, "#main").click(); eq("stop needs one tap", take(), [["switch", "turn_off", { entity_id: "switch.kettle" }]]);
 
   eq("waiting to stop", [text(c, "#main"), $(c, ".wrap").classList.contains("hot")], ["Stopping…", true]);

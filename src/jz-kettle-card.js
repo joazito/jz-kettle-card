@@ -156,7 +156,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .dark .fire{background:linear-gradient(0deg,#ff3a00,#d81800 45%,#4a0800 95%);mix-blend-mode:screen}
 .dark .at{color:var(--jz-kettle-number-color,#fff);text-shadow:0 1px 4px rgba(0,0,0,.7)}
 .cold .tint,.fire,.bubs{opacity:0}
-.hot .fire,.hot .bubs{opacity:1}
+.hot:not(.same) .fire,.hot .bubs,.hot.same .tint{opacity:1}
 .bub{fill:#fff;opacity:0}
 .hot .bub{animation:rise calc(var(--b,3s)*var(--d)) linear infinite;animation-delay:calc(var(--b,3s)*var(--o)*-1)}
 .hot .core{animation:glow var(--g,1.6s) ease-in-out infinite}
@@ -172,6 +172,9 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .at{transform:translate(-50%,-50%);color:var(--jz-kettle-number-color,#23282c)}
 .long .at .temp{font-size:36px}
 .hot .at{color:#fff;text-shadow:0 1px 5px rgba(90,0,0,.55)}
+/* same_colors: heating keeps the temperature's colour, only stronger, so the bubbles stand out */
+.hot.same .k:not(.dark) .tint{background:linear-gradient(0deg,var(--c) 10%,color-mix(in srgb,var(--c) 60%,#fff) 90%)}
+.hot.same .k:not(.dark) .at{color:var(--jz-kettle-number-color,#23282c);text-shadow:none}
 /* Plain dial: the disc itself fills with bubbles while heating */
 .plain{position:absolute;left:36px;top:36px;width:208px;height:208px;border-radius:50%;display:grid;place-items:center;padding-bottom:22px}
 .plain+.state{top:174px;bottom:auto;font-size:14px}
@@ -179,14 +182,16 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .hot .plain{background:radial-gradient(circle at 25% 40%,rgba(255,255,255,.5) 0 2.5px,transparent 3.5px) 0 0/53px 47px,
     radial-gradient(circle at 70% 60%,rgba(255,255,255,.35) 0 4px,transparent 5px) 0 0/87px 62px,
     radial-gradient(circle at 45% 75%,rgba(255,255,255,.4) 0 2px,transparent 3px) 0 0/38px 39px,
-    linear-gradient(0deg,#d50000,#ff6d00);
+    var(--disc,linear-gradient(0deg,#d50000,#ff6d00));
   animation:bubbles var(--b,3s) linear infinite,pulse var(--g,1.6s) ease-in-out infinite}
+.hot.same{--disc:linear-gradient(0deg,var(--c),color-mix(in srgb,var(--c) 70%,#fff));--halo:var(--c)}
+.hot.same .plain,.hot.same .plain+.state{color:#23282c;text-shadow:none}
 .plain .temp{font-size:76px;font-weight:300;letter-spacing:-3px}
 .state{position:absolute;left:0;right:0;bottom:0;font-size:13px;color:var(--dim)}
 @keyframes rise{0%{transform:translateY(0);opacity:0}12%{opacity:.7}80%{opacity:.55}100%{transform:translateY(var(--rise));opacity:0}}
 @keyframes glow{0%,100%{opacity:.55;transform:scale(.96)}50%{opacity:1;transform:scale(1.06)}}
 @keyframes bubbles{from{background-position:0 0,0 0,0 0,0 0}to{background-position:0 -94px,0 -186px,0 -78px,0 0}}
-@keyframes pulse{0%,100%{box-shadow:0 0 5px 0 rgba(255,60,30,.45)}50%{box-shadow:0 0 26px 6px rgba(255,60,30,.8)}}
+@keyframes pulse{0%,100%{box-shadow:0 0 5px 0 color-mix(in srgb,var(--halo,#ff3c1e) 45%,transparent)}50%{box-shadow:0 0 26px 6px color-mix(in srgb,var(--halo,#ff3c1e) 80%,transparent)}}
 @keyframes steam{0%{opacity:0;transform:translate(0,4px) scale(.5)}30%{opacity:.8}100%{opacity:0;transform:translate(-10px,-34px) scale(1.5)}}
 @media (prefers-reduced-motion:reduce){.hot .core,.hot .plain,.hot .bub,.boil .steam i{animation:none}.hot .bub{opacity:.5;transform:translateY(calc(var(--o)*var(--rise)))}}
 .grid{display:grid;gap:8px;grid-auto-columns:1fr;grid-auto-flow:column}
@@ -322,8 +327,8 @@ class JzKettleCard extends HTMLElement {
     const boiling = hot && this._boiling.includes(st);
     if (this._wait?.on === hot) this._waitOff();
     const wrap = this.shadowRoot.querySelector(".wrap");
-    for (const [k, on] of Object.entries({ hot, boil: boiling, off: !ok, cold: !(celsius >= 40), lift: lifted, waiting: !!this._wait, long: ok && Math.round(t) > 99 })) wrap.classList.toggle(k, on);
-    wrap.style.setProperty("--c", hot ? "#ff5722" : tempColor(celsius));
+    for (const [k, on] of Object.entries({ hot, boil: boiling, off: !ok, cold: !(celsius >= 40), lift: lifted, waiting: !!this._wait, same: !!this._c.same_colors, long: ok && Math.round(t) > 99 })) wrap.classList.toggle(k, on);
+    wrap.style.setProperty("--c", hot && !this._c.same_colors ? "#ff5722" : tempColor(celsius));
     this._$("arc").setAttribute("stroke-dasharray", `${ok ? (LEN * clamp(celsius, 1, 100)) / 100 : 0} 999`);
     this._$("temp").textContent = ok && !lifted ? Math.round(t) : "–"; // a lifted kettle reports nothing useful, often 0
     const disp = this._$("disp");
@@ -475,10 +480,11 @@ class JzKettleCard extends HTMLElement {
       temperature: "Current temperature", status: "Status sensor", switch: "On/off switch", target: "Target temperature", lifted: "Lifted off the base",
       keep_warm: "Keep warm", keep_warm_temperature: "Keep-warm temperature", keep_warm_time: "Keep-warm time", do_not_disturb: "Do not disturb",
       name: "Title", model: "Look", image: "Your own picture", mask: "Colour mask", number_x: "Number: from the left (%)", number_y: "Number: from the top (%)", dark: "It is a dark kettle",
-      confirm: "Ask about water before heating", background: "Card background", more: "More controls", look: "Your own picture",
+      confirm: "Ask about water before heating", background: "Card background", same_colors: "Same colours when heating and cooling", more: "More controls", look: "Your own picture",
     };
     const HELP = {
       status: "Says when the kettle is heating. Without it, the switch is used.",
+      same_colors: "Off: the kettle is always red while it heats. On: it shows the colour of the temperature.",
       image: "Replaces the look. Square, transparent PNG or WebP, e.g. /local/kettle.png",
       mask: "Same size as the picture, opaque only where the colour and bubbles should appear.",
     };
@@ -491,7 +497,7 @@ class JzKettleCard extends HTMLElement {
         { type: "expandable", name: "more", flatten: true, schema: [
           entity("lifted", ["binary_sensor"]), entity("keep_warm", ["switch", "input_boolean"]), entity("keep_warm_temperature", ["number", "input_number"]),
           entity("keep_warm_time", ["number", "input_number"]), entity("do_not_disturb", ["switch", "input_boolean"]),
-          { name: "name", selector: { text: {} } }, { name: "confirm", default: true, selector: { boolean: {} } }, { name: "background", default: true, selector: { boolean: {} } }] },
+          { name: "name", selector: { text: {} } }, { name: "same_colors", default: false, selector: { boolean: {} } }, { name: "confirm", default: true, selector: { boolean: {} } }, { name: "background", default: true, selector: { boolean: {} } }] },
         { type: "expandable", name: "look", flatten: true, schema: [
           { name: "image", selector: { text: {} } }, { name: "mask", selector: { text: {} } }, { name: "dark", selector: { boolean: {} } },
           { type: "grid", name: "", flatten: true, schema: ["number_x", "number_y"].map((name) => ({ name, default: 50, selector: { number: { min: 0, max: 100, mode: "box" } } })) }] },
