@@ -9,13 +9,13 @@ const TEXT = {
     idle: "Idle", heating: "Heating", heating_to: "Heating to {t}", boiling: "Boiling", keep_warm: "Keeping warm", cooling_down: "Cooling down",
     lifted: "Off the base", offline: "Unavailable", stop: "Stop", start: "Start", boil: "Boil", heat_to: "Heat to {t}", confirm: "Water inside? Tap to confirm",
     keep: "Keep warm", quiet: "Do not disturb", temperature: "Temperature", duration: "Duration", less: "less", more: "more",
-    green: "Green tea", white: "White tea", coffee: "Coffee", details: "Temperature details",
+    green: "Green tea", white: "White tea", coffee: "Coffee", starting: "Starting…", stopping: "Stopping…", failed: "No answer from the kettle", details: "Temperature details",
   },
   pt: {
     idle: "Parada", heating: "A aquecer", heating_to: "A aquecer até {t}", boiling: "A ferver", keep_warm: "A manter quente", cooling_down: "A arrefecer",
     lifted: "Fora da base", offline: "Sem ligação", stop: "Parar", start: "Ligar", boil: "Ferver", heat_to: "Aquecer a {t}", confirm: "Tem água? Toca para confirmar",
     keep: "Manter quente", quiet: "Não incomodar", temperature: "Temperatura", duration: "Duração", less: "menos", more: "mais",
-    green: "Chá verde", white: "Chá branco", coffee: "Café", details: "Detalhes da temperatura",
+    green: "Chá verde", white: "Chá branco", coffee: "Café", starting: "A ligar…", stopping: "A parar…", failed: "A chaleira não respondeu", details: "Detalhes da temperatura",
   },
 };
 
@@ -71,7 +71,7 @@ function kettle(c) {
   const steam = (x, y) => `<span class="steam" style="left:${x}%;top:${y}%"><i></i><i></i><i></i></span>`;
   if (c.image) {
     const [nx, ny] = [c.number_x ?? 50, c.number_y ?? 50];
-    return `<span class="k own" style="left:${MID - 98}px;top:${MID - 98}px;width:196px;height:196px;${c.mask ? mask(c.mask) : ""}">
+    return `<span class="k own ${c.dark ? "dark" : ""}" style="left:${MID - 98}px;top:${MID - 98}px;width:196px;height:196px;${c.mask ? mask(c.mask) : ""}">
       <span class="jug"><img src="${esc(c.image)}" alt="">${c.mask ? paint + bubbles(720, 720, [60, 60, 660, 690]) : ""}
       <span style="position:absolute;left:${Number(nx)}%;top:${Number(ny)}%" class="at">${temperatureText}</span></span></span>`;
   }
@@ -80,7 +80,7 @@ function kettle(c) {
   const [cx, cy, r] = m.circle, s = FIT / r, pc = ([x, y]) => [(x / 7.2).toFixed(2), (y / 8).toFixed(2)];
   const [nx, ny] = pc(m.number), img = (n) => (m[n] ? `<img src="${m[n]}" alt="">` : "");
   const [b0, b1, bottom] = m.base_box, shadow = `left:${(b0 / 7.2 + 2).toFixed(1)}%;width:${((b1 - b0) / 7.2 + 4).toFixed(1)}%;top:${(bottom / 8 - 8.5).toFixed(1)}%`;
-  return `<span class="k" style="left:${(MID - cx * s).toFixed(1)}px;top:${(MID - cy * s).toFixed(1)}px;width:${(720 * s).toFixed(1)}px;height:${(800 * s).toFixed(1)}px;${mask(m.mask)}">
+  return `<span class="k ${m.dark ? "dark" : ""}" style="left:${(MID - cx * s).toFixed(1)}px;top:${(MID - cy * s).toFixed(1)}px;width:${(720 * s).toFixed(1)}px;height:${(800 * s).toFixed(1)}px;${mask(m.mask)}">
     <span class="shadow" style="${shadow}"></span>    ${img("base")}<span class="jug">${img("jug")}${paint}${bubbles(720, 800, m.body)}
     <span class="at" style="position:absolute;left:${nx}%;top:${ny}%">${temperatureText}</span></span>${img("front")}
     ${m.display ? `<svg viewBox="0 0 720 800"><g id="disp" transform="matrix(${m.display.join(" ")})"/></svg>` : ""}${steam(...pc(m.spout))}</span>`;
@@ -117,9 +117,14 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .arc,.core{transition:stroke-dasharray .8s ease,stroke .8s ease,opacity .5s}
 .lift .arc,.lift .core{opacity:0}
 .k:not(.own) img{filter:brightness(1.12)}
+.k.dark:not(.own) img{filter:brightness(.6) contrast(1.25)}
 .paint{-webkit-mask:var(--mask) center/contain no-repeat;mask:var(--mask) center/contain no-repeat;transition:opacity .6s,background-color .8s}
 .tint{background:linear-gradient(0deg,var(--c) 18%,color-mix(in srgb,var(--c) 22%,#fff) 74%);mix-blend-mode:multiply;opacity:.9}
 .fire{background:linear-gradient(0deg,#e00000 10%,#ff7a10 85%);mix-blend-mode:multiply}
+/* A black kettle can't be tinted, so it glows in the colour instead */
+.dark .tint{background:linear-gradient(0deg,var(--c),color-mix(in srgb,var(--c) 45%,#000) 45%,#000 92%);mix-blend-mode:screen;opacity:.85}
+.dark .fire{background:linear-gradient(0deg,#ff3a00,#d81800 45%,#4a0800 95%);mix-blend-mode:screen}
+.dark .at{color:var(--jz-kettle-number-color,#fff);text-shadow:0 1px 4px rgba(0,0,0,.7)}
 .cold .tint,.fire,.bubs{opacity:0}
 .hot .fire,.hot .bubs{opacity:1}
 .bub{fill:#fff;opacity:0}
@@ -171,6 +176,18 @@ small{display:block;font-size:11px;line-height:1.3;color:var(--dim);white-space:
 .hot .go .round{display:none}
 .hot .main{display:flex;align-items:center;justify-content:center;gap:10px;background:#e53935}
 .hot .main::before{content:"";width:13px;height:13px;border-radius:3.5px;background:#fff}
+/* Command sent, no answer from the kettle yet */
+.waiting .go .round{display:none}
+.waiting .main{display:flex;align-items:center;justify-content:center;gap:10px;cursor:default;color:var(--fg);
+  background:color-mix(in srgb,var(--w) 24%,transparent);box-shadow:inset 0 0 0 1.5px var(--w);animation:blink 1.4s ease-in-out infinite}
+.waiting .main::before{content:"";width:16px;height:16px;border-radius:50%;background:none;
+  border:2.5px solid color-mix(in srgb,var(--w) 35%,transparent);border-top-color:var(--w);animation:spin .8s linear infinite}
+.waiting .track{stroke:var(--w);animation:blink 1.4s ease-in-out infinite}
+.wrap{--w:#ff6d00}.waiting.hot{--w:#e53935}
+.main.fail{background:#6d4c41}
+@keyframes spin{to{transform:rotate(1turn)}}
+@keyframes blink{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.waiting .main,.waiting .main::before,.waiting .track{animation:none}}
 button:active{filter:brightness(1.25)}
 .toggle{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;color:var(--dim);font-size:13px}
 .toggle.on{color:var(--fg);background:color-mix(in srgb,#ffb300 22%,transparent);box-shadow:inset 0 0 0 1.5px #ffb300}
@@ -207,7 +224,7 @@ class JzKettleCard extends HTMLElement {
   set hass(hass) { this._hass = hass; this._render(); }
   getCardSize() { return 9; }
   getGridOptions() { return { columns: 12, min_columns: 6 }; }
-  disconnectedCallback() { this._askOff(); }
+  disconnectedCallback() { this._askOff(); this._waitOff(); }
 
   _state(key) { return this._c[key] ? this._hass.states[this._c[key]] : undefined; }
   _val(key) { return this._state(key)?.state; }
@@ -272,8 +289,9 @@ class JzKettleCard extends HTMLElement {
     const t = number(this._val("temperature")), ok = Number.isFinite(t), celsius = this._celsius(t);
     const st = this._status(), lifted = this._val("lifted") === "on", hot = ok && !lifted && this._hot(), goal = this._goal(), heatingTo = number(this._val("target"));
     const boiling = hot && this._boiling.includes(st);
+    if (this._wait?.on === hot) this._waitOff();
     const wrap = this.shadowRoot.querySelector(".wrap");
-    for (const [k, on] of Object.entries({ hot, boil: boiling, off: !ok, cold: !(celsius >= 40), lift: lifted, long: ok && Math.round(t) > 99 })) wrap.classList.toggle(k, on);
+    for (const [k, on] of Object.entries({ hot, boil: boiling, off: !ok, cold: !(celsius >= 40), lift: lifted, waiting: !!this._wait, long: ok && Math.round(t) > 99 })) wrap.classList.toggle(k, on);
     wrap.style.setProperty("--c", hot ? "#ff5722" : tempColor(celsius));
     this._$("arc").setAttribute("stroke-dasharray", `${ok ? (LEN * clamp(celsius, 1, 100)) / 100 : 0} 999`);
     this._$("temp").textContent = ok && !lifted ? Math.round(t) : "–"; // a lifted kettle reports nothing useful, often 0
@@ -289,7 +307,9 @@ class JzKettleCard extends HTMLElement {
     if (main) {
       const ask = !!this._ask && !hot;
       main.classList.toggle("ask", ask);
-      main.textContent = hot ? this._t("stop") : ask ? this._t("confirm") : !Number.isFinite(goal) ? this._t("start")
+      main.classList.toggle("fail", !!this._failed);
+      main.setAttribute("aria-busy", !!this._wait);
+      main.textContent = this._wait ? this._t(this._wait.on ? "starting" : "stopping") : this._failed ? this._t("failed") : hot ? this._t("stop") : ask ? this._t("confirm") : !Number.isFinite(goal) ? this._t("start")
         : this._celsius(goal) >= 99 ? this._t("boil") : this._t("heat_to", `${goal}°`);
     }
     this.shadowRoot.querySelectorAll("[data-toggle]").forEach((b) => {
@@ -318,10 +338,31 @@ class JzKettleCard extends HTMLElement {
     const [domain] = entity.split(".");
     return this._hass.callService(domain, action, { entity_id: entity, ...data });
   }
+  // After a command: show that it was sent until the kettle reports the new state, asking it again a few times
+  _expect(on) {
+    this._waitOff();
+    this._wait = { on };
+    this._waitTimers = [on ? 3500 : 2500, 7000, 13000, 20000].map((ms) => setTimeout(() => this._refresh(), ms));
+    this._waitTimers.push(setTimeout(() => this._noAnswer(), 23000));
+  }
+  _waitOff() {
+    (this._waitTimers ?? []).forEach(clearTimeout);
+    if (this._wait?.on) this._target = undefined;
+    this._wait = undefined;
+    this._failed = false;
+  }
+  _noAnswer() {
+    // Water that is already hot enough never starts heating, and that is not a failure
+    const fine = this._wait?.on && (this._val("switch") === "on" || number(this._val("temperature")) >= this._goal());
+    this._waitOff();
+    this._failed = !fine;
+    this._waitTimers = [setTimeout(() => { this._failed = false; this._render(); }, 6000)];
+    this._render();
+  }
   // Read the kettle again now instead of waiting for the integration's next poll
   _refresh() {
     const entity_id = ["status", "switch", "temperature"].map((k) => this._c[k]).filter(Boolean);
-    setTimeout(() => this._hass.callService("homeassistant", "update_entity", { entity_id }), 2500);
+    this._hass.callService("homeassistant", "update_entity", { entity_id });
   }
   _custom(action, temperature) {
     const fill = (v) => (v === "{temperature}" ? temperature : Array.isArray(v) ? v.map(fill)
@@ -333,7 +374,8 @@ class JzKettleCard extends HTMLElement {
   async _start() {
     const goal = this._goal();
     this._askOff();
-    this._target = undefined;
+    this._expect(true);
+    this._target = Number.isFinite(goal) ? goal : undefined; // keep showing it until the kettle answers
     if (this._c.start_action) await this._custom(this._c.start_action, goal);
     else {
       if (this._c.target && Number.isFinite(goal)) {
@@ -342,12 +384,11 @@ class JzKettleCard extends HTMLElement {
       }
       await this._call(this._c.switch, "turn_on");
     }
-    this._refresh();
   }
   async _stop() {
+    this._expect(false);
     if (this._c.stop_action) await this._custom(this._c.stop_action, this._goal());
     else if (this._c.switch) await this._call(this._c.switch, "turn_off");
-    this._refresh();
   }
 
   _click(e) {
@@ -359,14 +400,17 @@ class JzKettleCard extends HTMLElement {
       return;
     }
     if (b.id === "main") {
-      if (this._hot()) this._stop();
-      else if (this._ask || !this._c.confirm) this._start();
+      const failed = () => this._noAnswer();
+      if (this._wait) return;
+      if (this._failed) this._waitOff();
+      if (this._hot()) this._stop().catch(failed);
+      else if (this._ask || !this._c.confirm) this._start().catch(failed);
       else {
         this._ask = true;
         this._askTimer = setTimeout(() => { this._ask = false; this._render(); }, 5000);
       }
     } else if (d.preset) {
-      if (this._hot()) return;
+      if (this._hot() || this._wait) return;
       this._askOff();
       this._target = Number(d.preset);
     } else if (d.toggle) this._call(this._c[d.toggle], "toggle");
@@ -399,7 +443,7 @@ class JzKettleCard extends HTMLElement {
     const LABEL = {
       temperature: "Current temperature", status: "Status sensor", switch: "On/off switch", target: "Target temperature", lifted: "Lifted off the base",
       keep_warm: "Keep warm", keep_warm_temperature: "Keep-warm temperature", keep_warm_time: "Keep-warm time", do_not_disturb: "Do not disturb",
-      name: "Title", model: "Look", image: "Your own picture", mask: "Colour mask", number_x: "Number: from the left (%)", number_y: "Number: from the top (%)",
+      name: "Title", model: "Look", image: "Your own picture", mask: "Colour mask", number_x: "Number: from the left (%)", number_y: "Number: from the top (%)", dark: "It is a dark kettle",
       confirm: "Ask about water before heating", background: "Card background", more: "More controls", look: "Your own picture",
     };
     const HELP = {
@@ -418,7 +462,7 @@ class JzKettleCard extends HTMLElement {
           entity("keep_warm_time", ["number", "input_number"]), entity("do_not_disturb", ["switch", "input_boolean"]),
           { name: "name", selector: { text: {} } }, { name: "confirm", default: true, selector: { boolean: {} } }, { name: "background", default: true, selector: { boolean: {} } }] },
         { type: "expandable", name: "look", flatten: true, schema: [
-          { name: "image", selector: { text: {} } }, { name: "mask", selector: { text: {} } },
+          { name: "image", selector: { text: {} } }, { name: "mask", selector: { text: {} } }, { name: "dark", selector: { boolean: {} } },
           { type: "grid", name: "", flatten: true, schema: ["number_x", "number_y"].map((name) => ({ name, default: 50, selector: { number: { min: 0, max: 100, mode: "box" } } })) }] },
       ],
       computeLabel: (s) => LABEL[s.name] ?? s.name,

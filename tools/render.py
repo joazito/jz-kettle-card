@@ -100,7 +100,16 @@ def connector():
     return [prism('ring', disc(.235), -.01, .012, GREY, bevel=.004, seg=2), prism('plug', disc(.17), -.01, .075, DARK, bevel=.02, seg=4),
         prism('pin', disc(.045), .06, .079, STEEL, bevel=.004, seg=2)]
 
-exec(compile(open(os.path.join(OUT, 'model.py'), encoding='utf8').read(), 'model.py', 'exec'))
+SEAT = mat('seat', (.6, .6, .6), .5)
+RIM = 0   # extra light from behind, so dark kettles stand out on dark dashboards
+def load(name): exec(compile(open(os.path.join(OUT, '..', name, 'model.py'), encoding='utf8').read(), name, 'exec'), globals())
+def black(name):
+    """The same kettle in black."""
+    global WHITE, DARK, SEAT, RIM
+    WHITE = mat('black', (.018, .018, .020), .33, coat=.35); DARK = mat('black grip', (.012, .012, .013), .5)
+    SEAT = mat('black seat', (.05, .05, .052), .5); RIM = 1
+    load(name)
+load(NAME)
 
 # --- light and camera ---
 bpy.ops.mesh.primitive_plane_add(size=30, location=(0, 0, -.263)); floor = bpy.context.object
@@ -114,6 +123,8 @@ def area(loc, size, power, col=(1, 1, 1), target=(0, 0, .8)):
 area((-4.2, -2.6, 4.6), 2.4, 225, (1, .97, .93))
 area((4.6, .6, 2.6), 1.6, 70, (.92, .96, 1))
 area((-.5, 4.5, 3.6), 3, 90)
+if RIM:
+    area((-4.5, 2.6, 2.2), 2.2, 420); area((4.5, 2.8, 2.4), 2.2, 420); area((-1.5, -5, 5.5), 3.5, 90)
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); S.collection.objects.link(cam); S.camera = cam
 el, dist, tgt = math.radians(31), 9.6, Vector(TARGET)
 cam.location = tgt + dist * Vector((0, -math.cos(el), math.sin(el)))

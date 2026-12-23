@@ -12,6 +12,6 @@ JUG = [body, rim, lid, stem, knob, handle]
 
 base = lathe('base', [(.80, -.2), (.90, -.19), (.93, -.12), (.90, -.03), (.84, -.012)], WHITE)
 foot = prism('foot', disc(.84), -.235, -.19, DARK)
-seat = prism('seat', disc(.74), -.02, .002, mat('seat', (.6, .6, .6), .5))
+seat = prism('seat', disc(.74), -.02, .002, SEAT)
 FRONT = []
 BASE = [base, foot, seat] + connector()

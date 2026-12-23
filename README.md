@@ -2,11 +2,12 @@
 
 A Home Assistant dashboard card that shows and controls a smart kettle. The kettle takes on the colour of the water temperature, bubbles while it heats and steams when it boils.
 
-![The four built-in looks](docs/models.png)
+![The six built-in looks](docs/models.png)
 
-- Four built-in looks, or a picture of your own kettle
+- Six built-in looks, or a picture of your own kettle
 - Presets, exact target temperature, start and stop
 - Asks whether there is water inside before it starts heating
+- Shows when a command was sent and the kettle hasn't answered yet, and says so if no answer comes
 - Optional keep-warm, do-not-disturb and "off the base" support
 - Celsius and Fahrenheit, light and dark themes, English and Portuguese
 - Visual editor, no other cards needed
@@ -43,8 +44,8 @@ target: number.kettle_target_temperature
 | `keep_warm_temperature`, `keep_warm_time` | | Numbers for keep-warm, shown while it is on |
 | `keep_warm_min`, `keep_warm_max` | 40 °C, the number's maximum | Limits, for kettles that report a wider range than they accept |
 | `do_not_disturb` | | Switch for do-not-disturb |
-| `model` | `dial` | `dial`, `classic`, `gooseneck` or `xiaomi-2-pro` |
-| `image`, `mask`, `number_x`, `number_y` | | [Your own picture](#your-own-picture) |
+| `model` | `dial` | `dial`, `classic`, `classic-black`, `gooseneck`, `gooseneck-black` or `xiaomi-2-pro` |
+| `image`, `mask`, `dark`, `number_x`, `number_y` | | [Your own picture](#your-own-picture) |
 | `name` | | Title above the kettle |
 | `presets` | tea, coffee, boil | List of `temperature` and `name` |
 | `confirm` | `true` | Ask about water before heating |
@@ -65,7 +66,7 @@ presets:
 
 Set `image` to a square picture with a transparent background, for example `/local/kettle.png` for a file in `/config/www/`.
 
-To colour the kettle itself, add a `mask`: a picture of the same size that is opaque only where the colour and the bubbles should appear. This works best on a white or light kettle. Without a mask, only the ring and the glow change colour.
+To colour the kettle itself, add a `mask`: a picture of the same size that is opaque only where the colour and the bubbles should appear. This works best on a white or light kettle. For a black one, set `dark: true`: it then glows in the colour instead of being tinted. Without a mask, only the ring and the glow change colour.
 
 `number_x` and `number_y` place the temperature, in percent from the top left. To change its colour, set the CSS variable `--jz-kettle-number-color`.
 
@@ -95,7 +96,7 @@ Each look is a folder in `models/`: a Blender script (`model.py`), the rendered 
 1. Copy `models/classic` to a new folder and change `model.py`.
 2. Preview it: `blender -b --factory-startup -P tools/render.py -- my-kettle preview`
 3. Render it: the same command with `final`.
-4. Set its `name` in `model.json`, run `python tools/build.py`, and open `tests/test.html` and `tests/gallery.html#states` in a browser.
+4. Set its `name` in `model.json` (and `"dark": true` for a dark one), run `python tools/build.py`, and open `tests/test.html` and `tests/gallery.html#states` in a browser.
 
 Please leave out logos, and don't use product photos you don't have the rights to.
 

@@ -40,7 +40,7 @@ seam = prism('seam', [(.80, -.15), (.806, -.15), (.806, .15), (.80, .15)], H + .
 outline = contour(lambda x, y: smin(math.hypot(x, y) - .83, math.hypot(x - .36, y) - .83, .9) + .125, 480)
 base = prism('base', outline, -.235, -.012, WHITE, bevel=.045, seg=6, rot=KNOB)
 foot = prism('foot', [(x * .95, y * .95) for x, y in outline], -.262, -.2, DARK, rot=KNOB)
-seat = prism('seat', [(.755 * math.cos(2 * math.pi * i / 180), .755 * math.sin(2 * math.pi * i / 180)) for i in range(180)], -.02, .004, mat('seat', (.6, .6, .6), .5))
+seat = prism('seat', [(.755 * math.cos(2 * math.pi * i / 180), .755 * math.sin(2 * math.pi * i / 180)) for i in range(180)], -.02, .004, SEAT)
 KX, KR, KZ = .955, .185, .165
 knob = prism('knob', disc(KR, KX), -.008, KZ, WHITE, bevel=.014, seg=4, rot=KNOB)
 knobgap = prism('knobgap', disc(KR + .006, KX), -.03, -.0105, GAP, rot=KNOB)

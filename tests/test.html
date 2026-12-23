@@ -12,7 +12,12 @@ const take = () => calls.splice(0), throws = (f) => { try { f(); return false; }
   $(c, "#main").click(); eq("asks about water first", [text(c, "#main"), take()], ["Water inside? Tap to confirm", []]);
   $(c, "#main").click(); await wait(1200);
   eq("start sets target, then switches on", take(), [["number", "set_value", { entity_id: "number.kettle_target_temperature", value: 81 }], ["switch", "turn_on", { entity_id: "switch.kettle" }]]);
-  await wait(2700); eq("refresh after start", take(), [["homeassistant", "update_entity", { entity_id: ["sensor.kettle_status", "switch.kettle", "sensor.kettle_temperature"] }]]);
+  eq("waiting to start", [text(c, "#main"), $(c, ".wrap").classList.contains("waiting")], ["Starting…", true]);
+  $(c, "#main").click(); $(c, "[data-preset='70']").click(); eq("taps while waiting do nothing", [take(), text(c, "#main")], [[], "Starting…"]);
+  await wait(2700); eq("asks the kettle again", take(), [["homeassistant", "update_entity", { entity_id: ["sensor.kettle_status", "switch.kettle", "sensor.kettle_temperature"] }]]);
+  c.hass = fakeHass(54, "idle"); eq("still waiting", text(c, "#main"), "Starting…");
+  c.hass = fakeHass(54, "heating", { target: 81 }); eq("the kettle answered", [text(c, "#main"), $(c, ".wrap").classList.contains("waiting")], ["Stop", false]);
+  c.hass = fakeHass(54, "idle"); await wait(24000); eq("no more questions after the answer", take(), []);
   $(c, "[data-toggle=do_not_disturb]").click(); eq("toggle", take(), [["switch", "toggle", { entity_id: "switch.kettle_do_not_disturb" }]]);
   let info; addEventListener("hass-more-info", (e) => { info = e.detail.entityId; }); $(c, "#dial").click(); eq("details", info, "sensor.kettle_temperature");
   eq("keep-warm settings hidden while off", $(c, "#warm").hidden, true);
@@ -21,6 +26,12 @@ const take = () => calls.splice(0), throws = (f) => { try { f(); return false; }
   eq("heating", [text(c, "#state"), text(c, "#main"), $(c, ".wrap").classList.contains("hot")], ["Heating to 90°", "Stop", true]);
   const img = $(c, ".jug img"); c.hass = fakeHass(68, "heating", { target: 90 }); eq("update keeps the elements", [img === $(c, ".jug img"), text(c, "#temp")], [true, "68"]);
   $(c, "#main").click(); eq("stop needs one tap", take(), [["switch", "turn_off", { entity_id: "switch.kettle" }]]);
+
+  eq("waiting to stop", [text(c, "#main"), $(c, ".wrap").classList.contains("hot")], ["Stopping…", true]);
+  await wait(23500); eq("no answer", text(c, "#main"), "No answer from the kettle"); await wait(6500); eq("then back to normal", text(c, "#main"), "Stop"); take();
+  c = card({ ...FULL, confirm: false }, fakeHass(97, "idle", { target: 80 })); $(c, "#main").click(); await wait(23500); eq("already hot enough is not a failure", text(c, "#main"), "Heat to 80°"); take();
+  const bad = fakeHass(50, "idle"); bad.callService = async () => { throw new Error("offline"); };
+  c = card({ ...FULL, confirm: false }, bad); $(c, "#main").click(); await wait(50); eq("a refused command shows at once", text(c, "#main"), "No answer from the kettle");
 
   c = card(FULL, fakeHass(50, "idle", { warm: 1 }));
   eq("keep-warm settings", [$(c, "#warm").hidden, text(c, "#keep_warm_temperature"), text(c, "#keep_warm_time")], [false, "45°", "24 h"]);
