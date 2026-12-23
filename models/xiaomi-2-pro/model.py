@@ -53,4 +53,4 @@ for s in (-1, 1):
     t = bpy.context.object; t.data.materials.append(GREY); extras.append(t)
 JUG = [body, inner, lid, gap, arm, grip, seam]
 FRONT = [knob, disp]
-BASE = [base, foot, seat, knobgap] + extras
+BASE = [base, foot, seat, knobgap] + extras + connector()

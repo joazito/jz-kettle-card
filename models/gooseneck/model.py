@@ -13,4 +13,4 @@ base = lathe('base', [(.80, -.2), (.90, -.19), (.93, -.12), (.90, -.03), (.84, -
 foot = prism('foot', disc(.84), -.235, -.19, DARK)
 seat = prism('seat', disc(.74), -.02, .002, mat('seat', (.6, .6, .6), .5))
 FRONT = []
-BASE = [base, foot, seat]
+BASE = [base, foot, seat] + connector()

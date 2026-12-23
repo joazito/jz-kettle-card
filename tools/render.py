@@ -1,5 +1,5 @@
 # Renders a kettle model as transparent layers for the card.
-# blender -b --factory-startup -P tools/render.py -- <model> preview|final|measure
+# blender -b --factory-startup -P tools/render.py -- <model> preview|final|base|measure
 # models/<model>/model.py builds the geometry and must define: body (the part that gets coloured), JUG (everything
 # that lifts off the base, body included), BASE, and FRONT (base parts that stand in front of the jug, may be empty).
 import bpy, sys, math, json, os
@@ -95,6 +95,11 @@ def tube(name, pts, m, width=1):
     o.scale.y = width; o.rotation_euler.z = HANDLE
     return o
 
+def connector():
+    """The round plug in the middle of the base; call it from model.py and add the result to BASE."""
+    return [prism('ring', disc(.235), -.01, .012, GREY, bevel=.004, seg=2), prism('plug', disc(.17), -.01, .075, DARK, bevel=.02, seg=4),
+        prism('pin', disc(.045), .06, .079, STEEL, bevel=.004, seg=2)]
+
 exec(compile(open(os.path.join(OUT, 'model.py'), encoding='utf8').read(), 'model.py', 'exec'))
 
 # --- light and camera ---
@@ -119,8 +124,8 @@ S.render.resolution_x, S.render.resolution_y = 720, 800
 S.cycles.max_bounces = 8
 
 def render(name, visible, samples, fmt='WEBP'):
-    # Raise the jug while rendering the base, so the seat under it is lit when the card shows it lifted
-    for o in JUG: o.location.z = .3 if name == 'base.webp' else 0
+    # The card shows the bare base while the kettle is lifted, so the jug must not shade it
+    for o in JUG: o.hide_render = name == 'base.webp'
     for o in JUG + FRONT + BASE: o.visible_camera = o in visible
     S.cycles.samples = samples; S.render.image_settings.file_format = fmt; S.render.image_settings.color_mode = 'RGBA'
     if fmt == 'WEBP': S.render.image_settings.quality = 90
@@ -129,6 +134,8 @@ def render(name, visible, samples, fmt='WEBP'):
 if MODE == 'preview':
     S.render.resolution_percentage = 60
     render('preview.png', JUG + FRONT + BASE, 32, 'PNG')
+elif MODE == 'base':
+    render('base.webp', BASE + FRONT, 192)
 elif MODE == 'final':
     render('jug.webp', JUG, 256); render('base.webp', BASE + FRONT, 256)
     if FRONT: render('front.webp', FRONT, 256)

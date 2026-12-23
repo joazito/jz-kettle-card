@@ -102,15 +102,20 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .dial>svg{position:absolute;left:0;top:0;width:280px;height:280px;overflow:visible}
 .ring circle{fill:none;stroke-width:6;stroke-linecap:round}
 .track{stroke:var(--soft)}
-.arc{stroke:var(--c);transition:stroke-dasharray .8s ease,stroke .8s ease}
+.arc{stroke:var(--c)}
 .core{position:absolute;left:16px;top:16px;width:248px;height:248px;border-radius:50%;
   background:radial-gradient(circle,color-mix(in srgb,var(--c) 38%,transparent),transparent 68%)}
 .k{position:absolute}
 .shadow{position:absolute;height:11%;border-radius:50%;background:rgba(0,0,0,.4);filter:blur(7px)}
 .k img,.k>svg,.paint,.jug{position:absolute;left:0;top:0;width:100%;height:100%}
 .own img{object-fit:contain}
-.jug{isolation:isolate;transition:transform .5s}
-.lift .jug{transform:translateY(-9px)}
+.jug{isolation:isolate;transition:transform .6s ease-in,opacity .5s ease-in}
+/* Off the base: the kettle leaves, and with it the temperature, which is only the last one measured */
+.lift .jug{transform:translateY(-45px);opacity:0}
+.lift .own .jug{transform:none;opacity:.3}
+.lift .plain .temp{opacity:.35}
+.arc,.core{transition:stroke-dasharray .8s ease,stroke .8s ease,opacity .5s}
+.lift .arc,.lift .core{opacity:0}
 .k:not(.own) img{filter:brightness(1.12)}
 .paint{-webkit-mask:var(--mask) center/contain no-repeat;mask:var(--mask) center/contain no-repeat;transition:opacity .6s,background-color .8s}
 .tint{background:linear-gradient(0deg,var(--c) 18%,color-mix(in srgb,var(--c) 22%,#fff) 74%);mix-blend-mode:multiply;opacity:.9}
@@ -265,8 +270,8 @@ class JzKettleCard extends HTMLElement {
 
     for (const k of Object.keys(this._pending)) if (number(this._val(k)) === this._pending[k]) delete this._pending[k];
     const t = number(this._val("temperature")), ok = Number.isFinite(t), celsius = this._celsius(t);
-    const st = this._status(), hot = ok && this._hot(), goal = this._goal(), heatingTo = number(this._val("target"));
-    const boiling = hot && this._boiling.includes(st), lifted = this._val("lifted") === "on";
+    const st = this._status(), lifted = this._val("lifted") === "on", hot = ok && !lifted && this._hot(), goal = this._goal(), heatingTo = number(this._val("target"));
+    const boiling = hot && this._boiling.includes(st);
     const wrap = this.shadowRoot.querySelector(".wrap");
     for (const [k, on] of Object.entries({ hot, boil: boiling, off: !ok, cold: !(celsius >= 40), lift: lifted, long: ok && Math.round(t) > 99 })) wrap.classList.toggle(k, on);
     wrap.style.setProperty("--c", hot ? "#ff5722" : tempColor(celsius));
@@ -274,7 +279,7 @@ class JzKettleCard extends HTMLElement {
     this._$("temp").textContent = ok ? Math.round(t) : "–";
     const disp = this._$("disp");
     if (disp) { // like a real display: lit while active or while the water is still warm
-      const shown = ok && t >= 0 && (celsius >= 45 || hot) ? Math.round(t) : "";
+      const shown = ok && !lifted && t >= 0 && (celsius >= 45 || hot) ? Math.round(t) : "";
       if (shown !== this._shown) { this._shown = shown; disp.innerHTML = shown === "" ? "" : digits(shown); }
     }
     const state = !ok ? "offline" : lifted ? "lifted" : boiling ? "boiling" : hot ? (Number.isFinite(heatingTo) ? "heating_to" : "heating") : st ?? "idle";
