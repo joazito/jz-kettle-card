@@ -21,6 +21,7 @@ const sets = {
     for (const [w, h, layout, model, t, s, extra] of [[64, 56, "picture", "classic", 62, "idle"], [110, 120, "picture", "classic-black", 84, "heating"], [176, 184, "picture", "xiaomi-2-pro", 54, "heating"], [176, 184, "ring", "gooseneck", 75, "idle"], [250, 250, "ring", "classic", 97, "boiling"], [150, 150, "picture", "dial", 67, "heating"], [250, 250, "picture", "xiaomi-2-pro", 48, "idle", { background: false }]]) {
       const w2 = card(m(model, { layout, ...extra }), fakeHass(t, s, { target: 90 })).parentElement; w2.style.cssText = `width:${w}px;height:${h}px;${extra ? "background:none" : ""}`; } },
   popup: () => { const b = badge(m(location.search.slice(1) || "xiaomi-2-pro", { name: "Kettle" }), fakeHass(54, "heating", { target: 90 })); b.shadowRoot.querySelector("button").click(); },
+  warm: () => { for (const light of [0, 1]) for (const [s, warm] of [["idle", 0], ["heating", 1], ["keep warm", 1]]) card(m("xiaomi-2-pro"), fakeHass(70, s, { warm, target: 70 }), light); },
   dial: () => { const c = { ...small, model: "dial", target: FULL.target }; card(c, fakeHass(54, "idle")); card(c, fakeHass(67, "heating", { target: 90 }));
     card(c, fakeHass(99, "boiling"), 1); card(c, fakeHass(208, "heating", { f: 1, target: 212, lang: "pt" })); },
   options: () => { card(m("classic", { name: "Kitchen" }), fakeHass(208, "heating", { f: 1, target: 212 })); card(m("xiaomi-2-pro"), fakeHass(75, "idle", { lang: "pt", warm: 1, target: 80 }), 1);

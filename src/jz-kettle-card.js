@@ -68,8 +68,9 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // Xiaomi's own translations of "heating" and "boiling", from miot-spec.org. The Xiaomi Miot integration can put them in the status itself.
 const HEATING_WORDS = "加热中, 烧水中, التسخين, aufheizen, calentando, chauffage en cours, riscaldamento in corso, 가열 중, verwarmen, podgrzewanie, нагрев, isıtılıyor, нагрівається, 加熱中, wasser aufheizen, heating water, calentando agua, chauffage d’eau en cours, bollitura acqua in corso, 물 가열 중, water wordt opgewarmd, podgrzewanie wody, aquecendo a água, нагрев воды, su ısıtılıyor, підігрівання води, 煲水中";
 const BOILING_WORDS = "沸腾中, الغليان, abkochen, hirviendo, ébullition en cours, ebollizione in corso, 끓이는 중, koken, wrzenie, кипячение, kaynatılıyor, кипить, 沸騰中";
-// Keeping warm, or cooling down to that temperature
-const WARM_WORDS = "keeping_warm, warming, holding, hold, hold warm, cooling, cooling down, 降温中, keep warm, keeping warm, 定温中, keepwarm, 保温, 保温中, التبريد, abkühlen, enfriando, refroidissement en cours, raffreddamento in corso, 식히는 중, afkoelen, schładzanie, охлаждение, soğutuluyor, охолоджується, 降溫中, الاحتفاظ بالحرارة, warmhalten, manteniendo caliente, maintien au chaud en cours, mantenimento in caldo, 보온 중, warmhouden, utrzymywanie ciepła, поддержание тепла, sıcak tutuluyor, підтримує тепло, 定溫中, mantenimento del calore, warm houden, mantendo morno, підігрів, 保溫中, 냉각 중, aan het afkoelen, esfriando, охолодження";
+// Keeping warm, and cooling down, which some kettles do first
+const WARM_WORDS = "keeping_warm, warming, holding, hold, hold warm, keep warm, keeping warm, 定温中, keepwarm, 保温, 保温中, الاحتفاظ بالحرارة, warmhalten, manteniendo caliente, maintien au chaud en cours, mantenimento in caldo, 보온 중, warmhouden, utrzymywanie ciepła, поддержание тепла, sıcak tutuluyor, підтримує тепло, 定溫中, mantenimento del calore, warm houden, mantendo morno, підігрів, 保溫中";
+const COOLING_WORDS = "cooling, cooling down, 降温中, التبريد, abkühlen, enfriando, refroidissement en cours, raffreddamento in corso, 식히는 중, afkoelen, schładzanie, охлаждение, soğutuluyor, охолоджується, 降溫中, 냉각 중, aan het afkoelen, esfriando, охолодження";
 const list = (v) => (Array.isArray(v) ? v : String(v).split(",")).map((x) => String(x).trim().replace(/[.…]+$/, "").toLowerCase().replace(/[ -]/g, "_")).filter(Boolean);
 const number = (v) => (MISSING.includes(v) ? NaN : Number(v));
 
@@ -236,6 +237,9 @@ button:active{filter:brightness(1.25)}
 .toggle{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;color:var(--dim);font-size:13px}
 .toggle.on{color:var(--fg);background:color-mix(in srgb,#ffb300 22%,transparent);box-shadow:inset 0 0 0 1.5px #ffb300}
 .toggle.on .i{fill:#ffb300}
+.toggle.set{background:var(--soft)}
+.toggle.busy{color:#212121;background:#ffb300}
+.toggle.busy .i{fill:#212121}
 .step{padding:12px 10px;text-align:center}
 .step .row{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
 .step .round{width:36px;height:36px}
@@ -375,7 +379,7 @@ class JzKettleCard extends HTMLElement {
   _celsius(t) { return this._f ? (t - 32) / 1.8 : t; }
   _status() { const s = this._val("status"); return MISSING.includes(s) ? undefined : list(s)[0]; }
   // The status sensor decides when there is one: some kettles leave their switch on after boiling
-  _keepingWarm() { return list(WARM_WORDS).includes(this._status()); }
+  _keepingWarm(cooling = true) { return list(cooling ? `${WARM_WORDS}, ${COOLING_WORDS}` : WARM_WORDS).includes(this._status()); }
   _hot() { return this._c.status ? this._heating.includes(this._status()) : this._val("switch") === "on"; }
   _language() {
     const lang = String(this._hass.locale?.language ?? this._hass.language ?? "en").split("-")[0];
@@ -486,8 +490,11 @@ class JzKettleCard extends HTMLElement {
         : this._celsius(goal) >= 99 ? this._t("boil") : this._t("heat_to", `${goal}°`);
     }
     this.shadowRoot.querySelectorAll("[data-toggle]").forEach((b) => {
-      const on = this._val(b.dataset.toggle) === "on";
+      // Keep-warm is a setting on some kettles: only an outline until the kettle really is keeping warm
+      const busy = b.dataset.toggle === "keep_warm" && this._keepingWarm(false), on = busy || this._val(b.dataset.toggle) === "on";
       b.classList.toggle("on", on);
+      b.classList.toggle("busy", busy);
+      b.classList.toggle("set", on && !busy && b.dataset.toggle === "keep_warm" && !!this._c.status);
       b.setAttribute("aria-pressed", on);
     });
     const warm = this._$("warm");
@@ -561,6 +568,7 @@ class JzKettleCard extends HTMLElement {
   // On some kettles this switch is only a setting for the next time: one that is already keeping warm carries on until it is stopped
   async _toggleWarm() {
     const on = this._val("keep_warm") === "on";
+    if (!on && this._keepingWarm(false)) return this._stopWarm(); // started on the kettle itself, or the setting was switched off elsewhere
     if (!on && this._c.keep_warm_temperature) { // start from the temperature the water is heated to, unless that is too hot to keep, like boiling
       const goal = this._goal(), [min, max] = this._warmLimits();
       if (goal >= min && goal <= max && goal !== this._num("keep_warm_temperature")) this._put("keep_warm_temperature", goal, 1500);
@@ -573,13 +581,16 @@ class JzKettleCard extends HTMLElement {
     [1000, 5000, 12000].forEach((ms) => setTimeout(() => { if (this._warmEnds) this._refresh(); }, ms));
     setTimeout(() => this._endWarm(), 1000);
   }
+  _stopWarm() {
+    this._warmEnds = undefined;
+    [2500, 7000].forEach((ms) => setTimeout(() => this._refresh(), ms));
+    return this._switchOff();
+  }
   _endWarm() {
     const since = Date.now() - this._warmEnds;
     if (!(since >= 900)) return; // not switched off here, or only just
     if (this._keepingWarm()) {
-      this._warmEnds = undefined;
-      this._switchOff();
-      [2500, 7000].forEach((ms) => setTimeout(() => this._refresh(), ms));
+      this._stopWarm();
     } else if (!this._hot() && since > 90000) this._warmEnds = undefined; // it has finished: leave whatever is started later alone
   }
   async _stop() {
