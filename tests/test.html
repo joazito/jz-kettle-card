@@ -153,20 +153,38 @@ const take = () => calls.splice(0), throws = (f) => { try { f(); return false; }
     eq(name + ": suggested for any of its entities", [ofCard?.type, ofBadge?.type, ofCard?.temperature], ["custom:jz-kettle-card", "custom:jz-kettle-badge", want.temperature]);
     eq(name + ": not suggested for other devices", window.customCards[0].getEntitySuggestion(h, "sensor.office_temperature"), null);
   }
-  for (const [status, warm, extra, want] of [["Keep Warm", 1, {}, ["toggle", "turn_off"]], ["Mantenimento in caldo", 1, {}, ["toggle", "turn_off"]], ["cooling_down", 1, {}, ["toggle", "turn_off"]], ["heating", 1, {}, ["toggle"]], ["idle", 1, {}, ["toggle"]], ["keep_warm", 0, {}, ["turn_off"]], ["cooling_down", 0, {}, ["toggle"]],
-    ["keep_warm", 1, { stop_action: { action: "button.press", target: { entity_id: "button.kettle_stop" } } }, ["toggle", "press"]]]) {
+  for (const [status, warm, extra, want] of [["Keep Warm", 1, {}, ["kettle_keep_warm turn_off", "kettle turn_off"]], ["Mantenimento in caldo", 1, {}, ["kettle_keep_warm turn_off", "kettle turn_off"]], ["cooling_down", 1, {}, ["kettle_keep_warm turn_off", "kettle turn_off"]], ["heating", 1, {}, ["kettle_keep_warm turn_off"]], ["idle", 1, {}, ["kettle_keep_warm turn_off"]], ["keep_warm", 0, {}, ["kettle turn_off"]], ["cooling_down", 0, {}, ["kettle_keep_warm turn_on"]],
+    ["keep_warm", 1, { stop_action: { action: "button.press", target: { entity_id: "button.kettle_stop" } } }, ["kettle_keep_warm turn_off", "kettle_stop press"]]]) {
     take(); const k = card({ ...FULL, ...extra }, fakeHass(70, status, { warm })); $(k, "[data-toggle=keep_warm]").click(); await wait(1200);
-    eq(`keep warm button, ${warm ? "on" : "off"}, ${status}${extra.stop_action ? ", own stop" : ""}`, take().map((x) => x[1]).filter((x) => x !== "update_entity"), want); await wait(13000); k.parentElement.remove(); take();
+    eq(`keep warm button, ${warm ? "on" : "off"}, ${status}${extra.stop_action ? ", own stop" : ""}`, take().filter((x) => x[1] !== "update_entity").map((x) => `${String((x[2]?.entity_id ?? x[3]?.entity_id)).split(".")[1]} ${x[1]}`), want); await wait(13000); k.parentElement.remove(); take();
   }
   for (const [name, ...later] of [["old reading", [1500, "heating"], [800, "keep warm"]], ["warms only after heating", [60000, "heating"], [60000, "keep warm"]], ["finishes normally", [60000, "idle"], [60000, "idle"], [1000, "keep warm"]], ["switched on again", [3000, "heating"], [0], [3000, "keep warm"]]]) {
     take(); const k = card(FULL, fakeHass(69, "heating", { warm: 1, target: 70, switch: "on" })), tap = () => $(k, "[data-toggle=keep_warm]").click(); tap(); k.hass = fakeHass(69, "heating", { target: 70, switch: "on" });
     for (const [ms, status] of later) { await wait(ms); if (status) k.hass = fakeHass(70, status, { target: 70, warm: name === "switched on again" && status === "keep warm" }); else tap(); }
-    k.hass = k._hass; await wait(100); const seen = take(); eq(`keep warm off, ${name}: stops once or not at all`, seen.filter((x) => x[1] === "turn_off").length, /old|only/.test(name) ? 1 : 0);
+    k.hass = k._hass; await wait(100); const seen = take(); eq(`keep warm off, ${name}: stops once or not at all`, seen.filter((x) => x[1] === "turn_off" && x[2].entity_id === "switch.kettle").length, /old|only/.test(name) ? 1 : 0);
     eq(`keep warm off, ${name}: asks for a new reading`, seen.some((x) => x[1] === "update_entity"), true); k.parentElement.remove(); await wait(13000); take();
   }
   for (const [status, warm, want] of [["idle", 0, ""], ["idle", 1, "on set"], ["heating", 1, "on set"], ["cooling down", 1, "on set"], ["keep warm", 1, "on busy"], ["Mantenimento in caldo", 1, "on busy"], ["keep warm", 0, "on busy"]]) {
     const k = card(FULL, fakeHass(70, status, { warm })), b = $(k, "[data-toggle=keep_warm]"); eq(`keep warm look, ${warm ? "on" : "off"}, ${status}`, [["on", "set", "busy"].filter((x) => b.classList.contains(x)).join(" "), b.getAttribute("aria-pressed")], [want, String(!!want)]); k.parentElement.remove(); }
   { const k = card({ ...FULL, status: undefined }, fakeHass(70, "idle", { warm: 1 })); eq("keep warm look without a status", $(k, "[data-toggle=keep_warm]").className, "tile toggle on"); k.parentElement.remove(); }
+  document.querySelectorAll("jz-kettle-card,jz-kettle-badge").forEach((k) => k.remove()); // cards left by earlier checks would ask too
+  const asks = async (n, status, make = (s) => [card(FULL, fakeHass(60, s))]) => { await wait(15000); take(); const ks = make(status); await wait(n); const r = take().filter((x) => x[1] === "update_entity").length; ks.forEach((k) => k.parentElement?.remove()); return r; };
+  eq("asks every 10 s while heating", await asks(61000, "heating"), 6);
+  eq("asks nothing extra when idle", await asks(61000, "idle"), 0);
+  eq("asks nothing extra while keeping warm", await asks(61000, "keep warm"), 0);
+  eq("several cards share the questions", await asks(61000, "heating", (s) => [card(FULL, fakeHass(60, s)), card(FULL, fakeHass(60, s)), badge({ ...FULL, type: "custom:jz-kettle-badge" }, fakeHass(60, s))]), 6);
+  eq("a removed card asks nothing", await asks(61000, "heating", (s) => { const k = card(FULL, fakeHass(60, s)); k.parentElement.remove(); k.hass = fakeHass(61, s); return []; }), 0);
+  { await wait(15000); take(); const k = card(FULL, fakeHass(60, "heating")); await wait(21000); k.hass = fakeHass(70, "idle"); await wait(2000); take(); await wait(60000); eq("stops asking after heating", take(), []); k.parentElement.remove(); }
+  const starts = async (warm, then) => { take(); const k = card({ ...FULL, confirm: false }, fakeHass(50, "idle", { warm, target: 70 })), warmButton = $(k, "[data-toggle=keep_warm]"), sent = () => take().filter((x) => x[2]?.entity_id === "switch.kettle_keep_warm").map((x) => x[1]);
+    $(k, "#main").click(); await wait(1500); await then(k, warmButton); await wait(200); const r = [warmButton.classList.contains("on"), ...sent()]; k.parentElement.remove(); return r; };
+  const lost = (k) => { k.hass = fakeHass(51, "heating", { target: 70, switch: "on" }); };
+  eq("start: keep warm is switched back on", await starts(1, lost), [true, "turn_on"]);
+  eq("start: only once", await starts(1, async (k) => { lost(k); await wait(6000); lost(k); }), [false, "turn_on"]);
+  eq("start: keep warm that was off stays off", await starts(0, lost), [false]);
+  eq("start: keep warm that stays on is left alone", await starts(1, (k) => { k.hass = fakeHass(51, "heating", { warm: 1, target: 70, switch: "on" }); }), [true]);
+  eq("start: switched off by hand stays off", await starts(1, (k, b) => { b.click(); lost(k); }), [false, "turn_off"]);
+  eq("start: off much later is left alone", await starts(1, async (k) => { await wait(95000); lost(k); }), [false]);
+  eq("start: switched off right after it came back", await starts(1, async (k, b) => { lost(k); await wait(300); b.click(); }), [false, "turn_on", "turn_off"]);
   const warmTo = async (target, o = {}, extra = {}, tap) => { take(); const k = card({ ...FULL, ...extra }, fakeHass(50, "heating", { target, ...o })); $(k, "[data-toggle=keep_warm]").click(); if (tap) $(k, "[data-step=keep_warm_temperature][data-dir='1']").click();
     const shown = text(k, "#keep_warm_temperature"); await wait(1700); k.parentElement.remove(); return [shown, ...take().filter((x) => x[1] === "set_value").map((x) => x[2].value)]; };
   eq("keep warm starts at the heating temperature", await warmTo(70), ["70°", 70]);

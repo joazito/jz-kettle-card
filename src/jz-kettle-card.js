@@ -338,6 +338,8 @@ const suggest = (type) => (hass, id) => {
   return null;
 };
 
+const ASKED = new Map(); // when each kettle was last asked for news
+
 class JzKettleCard extends HTMLElement {
   setConfig(config) {
     if (!config.temperature) throw new Error("Choose the kettle's temperature sensor ('temperature')");
@@ -352,6 +354,7 @@ class JzKettleCard extends HTMLElement {
     this._heating = list(config.heating_states ?? `heating, boiling, on, heat, boil, busy, heating_temp, boiling_temp, pre_boil, ${HEATING_WORDS}, ${BOILING_WORDS}`);
     this._boiling = list(config.boiling_states ?? `boiling, ${BOILING_WORDS}`);
     this._warmEnds = undefined;
+    this._forgetWarm();
     this._pending = {}; // values tapped here but not yet confirmed by Home Assistant
     this._target = undefined;
     this._built = undefined;
@@ -361,13 +364,13 @@ class JzKettleCard extends HTMLElement {
     }
     this._render();
   }
-  set hass(hass) { this._hass = hass; this._render(); if (this._warmEnds) this._endWarm(); if (this._popup) this._popup.card.hass = hass; }
+  set hass(hass) { this._hass = hass; if (this._warmStays) this._restoreWarm(); this._render(); this._watchHeating(); if (this._warmEnds) this._endWarm(); if (this._popup) this._popup.card.hass = hass; }
   getCardSize() { return SMALL[this._c?.layout] ? 4 : 9; }
   getGridOptions() {
     return { ring: { columns: 6, rows: 4, min_columns: 2, min_rows: 1 }, picture: { columns: 4, rows: 3, min_columns: 1, min_rows: 1 } }[this._c?.layout] ?? { columns: 12, min_columns: 6 };
   }
-  connectedCallback() { this._watchSize(); }
-  disconnectedCallback() { this._askOff(); this._waitOff(); this._resize?.disconnect(); }
+  connectedCallback() { this._watchSize(); if (this._hass && this._c) this._watchHeating(); }
+  disconnectedCallback() { this._askOff(); this._waitOff(); this._resize?.disconnect(); clearTimeout(this._ticker); this._ticker = undefined; }
 
   _state(key) { return this._c[key] ? this._hass.states[this._c[key]] : undefined; }
   _val(key) { return this._state(key)?.state; }
@@ -491,7 +494,7 @@ class JzKettleCard extends HTMLElement {
     }
     this.shadowRoot.querySelectorAll("[data-toggle]").forEach((b) => {
       // Keep-warm is a setting on some kettles: only an outline until the kettle really is keeping warm
-      const busy = b.dataset.toggle === "keep_warm" && this._keepingWarm(false), on = busy || this._val(b.dataset.toggle) === "on";
+      const busy = b.dataset.toggle === "keep_warm" && this._keepingWarm(false), on = busy || (b.dataset.toggle === "keep_warm" ? this._warmOn() : this._val(b.dataset.toggle) === "on");
       b.classList.toggle("on", on);
       b.classList.toggle("busy", busy);
       b.classList.toggle("set", on && !busy && b.dataset.toggle === "keep_warm" && !!this._c.status);
@@ -499,7 +502,7 @@ class JzKettleCard extends HTMLElement {
     });
     const warm = this._$("warm");
     if (warm) {
-      warm.hidden = !!this._c.keep_warm && this._val("keep_warm") !== "on";
+      warm.hidden = !!this._c.keep_warm && !this._warmOn();
       const show = (id, text) => { const e = this._$(id); if (e) e.textContent = text; };
       show("keep_warm_temperature", `${this._num("keep_warm_temperature")}°`);
       show("keep_warm_time", this._duration(this._num("keep_warm_time")));
@@ -540,6 +543,19 @@ class JzKettleCard extends HTMLElement {
     this._render();
   }
   // Read the kettle again now instead of waiting for the integration's next poll
+  // Some integrations only ask the kettle for news once a minute. While it is heating and on the screen, ask every 10 seconds
+  _watchHeating() {
+    if (this._ticker || !this._c || !this.isConnected || !this._hot()) return;
+    this._ticker = setTimeout(() => {
+      this._ticker = undefined;
+      const key = this._c.status ?? this._c.temperature, now = Date.now();
+      if (!document.hidden && this._hot() && !(now - ASKED.get(key) < 9000)) { // several cards share their questions
+        ASKED.set(key, now);
+        this._refresh();
+      }
+      this._watchHeating();
+    }, 10000);
+  }
   _refresh() {
     const entity_id = ["status", "switch", "temperature"].map((k) => this._c[k]).filter(Boolean);
     this._hass.callService("homeassistant", "update_entity", { entity_id });
@@ -551,7 +567,20 @@ class JzKettleCard extends HTMLElement {
     return this._hass.callService(domain, service, fill(action.data ?? {}), action.target);
   }
 
+  // Some kettles switch keep-warm off when they start heating: switch it back on, once
+  _restoreWarm() {
+    if (Date.now() - this._warmStays > 90000) this._warmStays = undefined;
+    else if (this._val("keep_warm") === "off") {
+      this._warmStays = undefined;
+      this._warmBack = setTimeout(() => { this._warmBack = undefined; this._render(); }, 5000); // don't let the button blink
+      this._call(this._c.keep_warm, "turn_on");
+    }
+  }
+  _warmOn() { return this._val("keep_warm") === "on" || !!this._warmBack; }
+  _forgetWarm() { clearTimeout(this._warmBack); this._warmBack = this._warmStays = undefined; }
   async _start() {
+    this._forgetWarm();
+    if (this._c.keep_warm && this._val("keep_warm") === "on") this._warmStays = Date.now();
     const goal = this._goal();
     this._askOff();
     this._expect(true);
@@ -567,14 +596,15 @@ class JzKettleCard extends HTMLElement {
   }
   // On some kettles this switch is only a setting for the next time: one that is already keeping warm carries on until it is stopped
   async _toggleWarm() {
-    const on = this._val("keep_warm") === "on";
+    const on = this._warmOn();
+    this._forgetWarm();
     if (!on && this._keepingWarm(false)) return this._stopWarm(); // started on the kettle itself, or the setting was switched off elsewhere
     if (!on && this._c.keep_warm_temperature) { // start from the temperature the water is heated to, unless that is too hot to keep, like boiling
       const goal = this._goal(), [min, max] = this._warmLimits();
       if (goal >= min && goal <= max && goal !== this._num("keep_warm_temperature")) this._put("keep_warm_temperature", goal, 1500);
     }
     this._warmEnds = undefined;
-    await this._call(this._c.keep_warm, "toggle");
+    await this._call(this._c.keep_warm, on ? "turn_off" : "turn_on");
     if (!on) return;
     // The status can be a minute old, so ask for a new one and keep watching: it may still say heating, or the kettle may only now start keeping warm
     this._warmEnds = Date.now();
@@ -594,6 +624,7 @@ class JzKettleCard extends HTMLElement {
     } else if (!this._hot() && since > 90000) this._warmEnds = undefined; // it has finished: leave whatever is started later alone
   }
   async _stop() {
+    this._forgetWarm();
     this._expect(false);
     await this._switchOff();
   }
