@@ -6,6 +6,7 @@ A Home Assistant dashboard card that shows and controls a smart kettle. The kett
 
 - Six built-in looks, or a picture of your own kettle
 - A small [badge](#badge) for the top of your dashboard, which opens the card when tapped
+- [Only the kettle](#only-the-kettle), in any size, if you don't want the whole card
 - Presets, exact target temperature, start and stop
 - Asks whether there is water inside before it starts heating
 - Shows when a command was sent and the kettle hasn't answered yet, and says so if no answer comes
@@ -54,6 +55,8 @@ target: number.kettle_target_temperature
 | `do_not_disturb` | | Switch for do-not-disturb |
 | `model` | `dial` | `dial`, `classic`, `classic-black`, `gooseneck`, `gooseneck-black` or `xiaomi-2-pro` |
 | `image`, `mask`, `dark`, `number_x`, `number_y` | | [Your own picture](#your-own-picture) |
+| `layout` | `full` | `full`, `ring` or `picture`: [only the kettle](#only-the-kettle), with or without its ring |
+| `tap_action` | | What tapping the kettle does. By default the whole card shows the temperature's details, and the smaller layouts open the whole card in a pop-up |
 | `name` | | Title above the kettle |
 | `presets` | tea, coffee, boil | List of `temperature` and `name` |
 | `same_colors` | `false` | While heating, the kettle is always red. `true` gives it the colour of the temperature instead, the same as when it cools down |
@@ -69,6 +72,23 @@ presets:
     name: Baby bottle
   - temperature: 95
     name: Black tea
+```
+
+### Only the kettle
+
+![The smaller layouts in different sizes](docs/layouts.png)
+
+`layout: picture` shows only the kettle with its temperature, and `layout: ring` adds the ring and the status. They fill the space they get, so you can make them any size in the *Layout* tab of the card's editor. Tapping them opens the whole card in a pop-up, unless you set a `tap_action`. With `background: false` nothing but the kettle is left.
+
+```yaml
+type: custom:jz-kettle-card
+layout: picture
+background: false
+model: classic
+temperature: sensor.kettle_temperature
+status: sensor.kettle_status
+switch: switch.kettle
+target: number.kettle_target_temperature
 ```
 
 ### Badge

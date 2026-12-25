@@ -239,6 +239,25 @@ button:active{filter:brightness(1.25)}
 .off{opacity:.45}
 .off .arc,.off .temp i,.lift .temp i{display:none}
 .off button{pointer-events:none}`;
+/* Only the kettle, scaled to whatever space the dashboard gives it. SMALL: which square of the dial is shown, as left, top, width, height */
+const SMALL = { ring: [0, 0, 280, 280], picture: [24, 24, 232, 232] };
+const SMALL_STYLE = `
+:host{height:100%}
+ha-card{padding:8px}ha-card.bare{padding:0}
+.wrap{height:100%;max-width:none}
+.fit{position:relative;display:block;width:100%;height:100%;aspect-ratio:1;border-radius:18px}
+.fit .dial{position:absolute;left:0;top:0;margin:0;display:block;transform-origin:0 0}
+.only-picture .ring,.only-picture .state{display:none}
+.off .fit{pointer-events:auto}`;
+
+const POPUP_STYLE = `
+dialog{border:none;padding:0;width:min(420px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);overflow:auto;border-radius:28px;color:var(--primary-text-color,#e1e1e1);
+  background:var(--ha-dialog-surface-background,var(--card-background-color,#1c1c1c));box-shadow:0 12px 40px rgba(0,0,0,.4)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+.in{position:relative;padding:16px 14px 14px}
+.x{all:unset;box-sizing:border-box;position:absolute;z-index:1;right:8px;top:8px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;cursor:pointer}
+.x:hover,.x:focus-visible{background:color-mix(in srgb,currentColor 10%,transparent)}
+.x svg{width:24px;height:24px;fill:currentColor}`;
 
 /* Finding a kettle by itself: everything on the same device, told apart by Home Assistant's internal names, which are the same in
  * every language, or else by the entity IDs. Based on the names real integrations use. When nothing fits, the field stays empty:
@@ -318,6 +337,8 @@ class JzKettleCard extends HTMLElement {
       throw new Error(`Unknown model '${config.model}'. Use dial, ${Object.keys(MODELS).join(", ")}`);
     if (config.presets && !(Array.isArray(config.presets) && config.presets.every((p) => Number.isFinite(Number(p?.temperature)))))
       throw new Error("'presets' must be a list of { temperature, name }");
+    if (config.layout && config.layout !== "full" && !SMALL[config.layout]) throw new Error(`Unknown layout '${config.layout}'. Use full, ${Object.keys(SMALL).join(" or ")}`);
+    this._closePopup();
     this._c = { confirm: true, ...config };
     this._heating = list(config.heating_states ?? "heating, boiling, on, heat, boil, heating_temp, boiling_temp, pre_boil");
     this._boiling = list(config.boiling_states ?? "boiling");
@@ -330,10 +351,13 @@ class JzKettleCard extends HTMLElement {
     }
     this._render();
   }
-  set hass(hass) { this._hass = hass; this._render(); }
-  getCardSize() { return 9; }
-  getGridOptions() { return { columns: 12, min_columns: 6 }; }
-  disconnectedCallback() { this._askOff(); this._waitOff(); }
+  set hass(hass) { this._hass = hass; this._render(); if (this._popup) this._popup.card.hass = hass; }
+  getCardSize() { return SMALL[this._c?.layout] ? 4 : 9; }
+  getGridOptions() {
+    return { ring: { columns: 6, rows: 4, min_columns: 2, min_rows: 1 }, picture: { columns: 4, rows: 3, min_columns: 1, min_rows: 1 } }[this._c?.layout] ?? { columns: 12, min_columns: 6 };
+  }
+  connectedCallback() { this._watchSize(); }
+  disconnectedCallback() { this._askOff(); this._waitOff(); this._resize?.disconnect(); }
 
   _state(key) { return this._c[key] ? this._hass.states[this._c[key]] : undefined; }
   _val(key) { return this._state(key)?.state; }
@@ -375,6 +399,21 @@ class JzKettleCard extends HTMLElement {
     return p.map((x) => ({ ...x, temperature: Number(x.temperature) })).filter((x) => x.temperature >= min && x.temperature <= max);
   }
 
+  _watchSize() {
+    this._resize?.disconnect();
+    const fit = this._$?.call(this, "dial"), small = SMALL[this._c?.layout];
+    if (!small || !fit || !this.isConnected) return;
+    const size = () => {
+      const [x, y, w, h] = small, W = fit.clientWidth, H = fit.clientHeight;
+      if (!W || !H) return;
+      const k = Math.min(W / w, H / h);
+      fit.firstElementChild.style.transform = `translate(${((W - w * k) / 2 - x * k).toFixed(1)}px,${((H - h * k) / 2 - y * k).toFixed(1)}px) scale(${k.toFixed(4)})`;
+    };
+    size();
+    this._resize = new ResizeObserver(size);
+    this._resize.observe(fit);
+  }
+
   _build() {
     const c = this._c, t = (k) => esc(this._t(k)), presets = this._canStart() && (c.target || c.start_action) ? this._presets() : [];
     const stepper = (id, label) => `<div class="tile step"><small>${label}</small><div class="row">
@@ -383,20 +422,27 @@ class JzKettleCard extends HTMLElement {
     const toggles = [["keep_warm", "keep"], ["do_not_disturb", "quiet"]].filter(([k]) => c[k]);
     const steps = [["keep_warm_temperature", "temperature"], ["keep_warm_time", "duration"]].filter(([k]) => c[k]);
     const round = (dir, icon, label) => (c.target ? `<button class="round" data-step="target" data-dir="${dir}" aria-label="${t("temperature")}: ${label}">${svg(icon)}</button>` : "");
-    this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card class="${c.background === false ? "bare" : ""}"><div class="wrap">
-      ${c.name ? `<div class="title">${esc(c.name)}</div>` : ""}
-      <button class="dial" id="dial" aria-label="${t("details")}"><span class="core"></span>
+    const dial = `<span class="core"></span>
         <svg viewBox="0 0 216 216"><g class="ring" transform="rotate(135 108 108)">
           <circle class="track" cx="108" cy="108" r="100" stroke-dasharray="${LEN} 999"/>
           <circle class="arc" id="arc" cx="108" cy="108" r="100" stroke-dasharray="0 999"/></g></svg>${kettle(c)}
-        <span class="state" id="state"></span></button>
+        <span class="state" id="state"></span>`;
+    this._shown = undefined;
+    if (SMALL[c.layout]) {
+      this.shadowRoot.innerHTML = `<style>${STYLE}${SMALL_STYLE}</style><ha-card class="${c.background === false ? "bare" : ""}"><div class="wrap only-${c.layout}">
+        <button class="fit" id="dial"><span class="dial">${dial}</span></button></div></ha-card>`;
+      this._watchSize();
+      return;
+    }
+    this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card class="${c.background === false ? "bare" : ""}"><div class="wrap">
+      ${c.name ? `<div class="title">${esc(c.name)}</div>` : ""}
+      <button class="dial" id="dial" aria-label="${t("details")}">${dial}</button>
       ${presets.length ? `<div class="grid presets" style="--n:${Math.min(4, presets.length)}">${presets.map((p) =>
         `<button class="tile preset" data-preset="${p.temperature}" style="--p:${tempColor(this._celsius(p.temperature))}"><b>${p.temperature}°</b><small>${esc(p.name ?? "")}</small></button>`).join("")}</div>` : ""}
       ${this._canStart() ? `<div class="go">${round(-1, "minus", t("less"))}<button class="main" id="main"></button>${round(1, "plus", t("more"))}</div>` : ""}
       ${toggles.length ? `<div class="grid">${toggles.map(([k, l]) => `<button class="tile toggle" data-toggle="${k}">${svg(k)}${t(l)}</button>`).join("")}</div>` : ""}
       ${steps.length ? `<div class="grid" id="warm">${steps.map(([k, l]) => stepper(k, t(l))).join("")}</div>` : ""}
     </div></ha-card>`;
-    this._shown = undefined;
   }
 
   _render() {
@@ -421,6 +467,7 @@ class JzKettleCard extends HTMLElement {
       if (shown !== this._shown) { this._shown = shown; disp.innerHTML = shown === "" ? "" : digits(shown); }
     }
     this._$("state").textContent = this._stateText();
+    if (SMALL[this._c.layout]) this._$("dial").setAttribute("aria-label", [this._c.name, ok && !lifted ? `${Math.round(t)}°` : "", this._stateText()].filter(Boolean).join(", "));
     this.shadowRoot.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("on", Number(b.dataset.preset) === (hot ? heatingTo : goal)));
     const main = this._$("main");
     if (main) {
@@ -515,7 +562,8 @@ class JzKettleCard extends HTMLElement {
     if (!b || !this._hass) return;
     const d = b.dataset;
     if (b.id === "dial") {
-      this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: this._c.temperature } }));
+      if (this._c.tap_action || SMALL[this._c.layout]) this._tap();
+      else this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: this._c.temperature } }));
       return;
     }
     if (b.id === "main") {
@@ -557,13 +605,49 @@ class JzKettleCard extends HTMLElement {
     }, 700);
   }
 
+  _tap() {
+    if (!this._c.tap_action) this._openPopup();
+    else this.dispatchEvent(new CustomEvent("hass-action", { bubbles: true, composed: true, detail: { action: "tap", config: { entity: this._c.temperature, tap_action: this._c.tap_action } } }));
+  }
+  // The full card in a pop-up. It lives outside this element, because Home Assistant takes hidden badges and cards off
+  // the page: one shown only while heating would otherwise take the pop-up with it when you press stop.
+  _openPopup() {
+    if (this._popup) return;
+    const host = document.createElement("div"), card = document.createElement("jz-kettle-card");
+    const { tap_action, visibility, layout, grid_options, ...config } = this._c;
+    host.attachShadow({ mode: "open" }).innerHTML = `<style>${POPUP_STYLE}</style><dialog><div class="in"><button class="x" aria-label="${esc(this._t("close"))}"><svg viewBox="0 0 24 24"><path d="${ICON.close}"/></svg></button></div></dialog>`;
+    const dialog = host.shadowRoot.querySelector("dialog"), close = () => this._closePopup();
+    card.setConfig({ ...config, type: "custom:jz-kettle-card", background: false });
+    card.hass = this._hass;
+    dialog.setAttribute("aria-label", this._c.name ?? "Kettle");
+    dialog.firstChild.append(card);
+    dialog.addEventListener("click", (e) => { if (e.target === dialog || e.composedPath().some((x) => x.className === "x")) close(); });
+    dialog.addEventListener("close", close);
+    host.addEventListener("hass-more-info", (e) => { // Home Assistant listens on its own element, which this pop-up is not inside
+      e.stopPropagation();
+      close();
+      (document.querySelector("home-assistant") ?? this).dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: e.detail }));
+    });
+    for (const n of ["popstate", "location-changed"]) window.addEventListener(n, close);
+    this._popup = { host, card, off: () => { for (const n of ["popstate", "location-changed"]) window.removeEventListener(n, close); } };
+    document.body.append(host);
+    dialog.showModal();
+  }
+  _closePopup() {
+    const p = this._popup;
+    if (!p) return;
+    this._popup = undefined;
+    p.off();
+    p.host.remove();
+  }
+
   static getConfigForm() {
     const entity = (name, domain, extra = {}) => ({ name, selector: { entity: { filter: { domain, ...extra } } } });
     const LABEL = {
       temperature: "Current temperature", status: "Status sensor", switch: "On/off switch", target: "Target temperature", lifted: "Lifted off the base",
       keep_warm: "Keep warm", keep_warm_temperature: "Keep-warm temperature", keep_warm_time: "Keep-warm time", do_not_disturb: "Do not disturb",
       name: "Title", model: "Look", image: "Your own picture", mask: "Colour mask", number_x: "Number: from the left (%)", number_y: "Number: from the top (%)", dark: "It is a dark kettle",
-      confirm: "Ask about water before heating", background: "Card background", same_colors: "Same colours when heating and cooling", more: "More controls", look: "Your own picture",
+      confirm: "Ask about water before heating", background: "Card background", layout: "Show", tap_action: "When the kettle is tapped", same_colors: "Same colours when heating and cooling", more: "More controls", look: "Your own picture",
     };
     const HELP = {
       temperature: "The temperature of the water. This is the only one the card can't do without.",
@@ -571,6 +655,8 @@ class JzKettleCard extends HTMLElement {
       switch: "Starts and stops the heating.",
       target: "The temperature to heat the water to.",
       same_colors: "Off: the kettle is always red while it heats. On: it shows the colour of the temperature.",
+      layout: "The smaller ones fill the space they get: resize them in the dashboard's Layout tab. Tapping them opens the whole card in a pop-up.",
+      tap_action: "By default the whole card shows the temperature's details, and the smaller ones open the whole card.",
       image: "Replaces the look. Square, transparent PNG or WebP, e.g. /local/kettle.png",
       mask: "Same size as the picture, opaque only where the colour and bubbles should appear.",
     };
@@ -580,6 +666,9 @@ class JzKettleCard extends HTMLElement {
         entity("status", ["sensor", "binary_sensor"]), entity("switch", ["switch", "input_boolean"]), entity("target", ["number", "input_number"]),
         { name: "model", selector: { select: { mode: "dropdown", options: [{ value: "dial", label: "Plain dial" },
           ...Object.entries(MODELS).map(([value, m]) => ({ value, label: m.name }))] } } },
+        { name: "layout", default: "full", selector: { select: { mode: "dropdown", options: [{ value: "full", label: "The whole card" },
+          { value: "ring", label: "Only the kettle and its ring" }, { value: "picture", label: "Only the kettle" }] } } },
+        { name: "tap_action", selector: { ui_action: {} } },
         { type: "expandable", name: "more", flatten: true, schema: [
           entity("lifted", ["binary_sensor"]), entity("keep_warm", ["switch", "input_boolean"]), entity("keep_warm_temperature", ["number", "input_number"]),
           entity("keep_warm_time", ["number", "input_number"]), entity("do_not_disturb", ["switch", "input_boolean"]),
@@ -622,19 +711,7 @@ small{display:block;font-size:var(--ha-font-size-xs,10px);color:var(--secondary-
 @keyframes bubbles{to{background-position:0 -72px,0 -144px,0 -60px,0 0}}
 @keyframes pulse{0%,100%{box-shadow:0 0 3px 0 color-mix(in srgb,var(--halo) 50%,transparent)}50%{box-shadow:0 0 14px 4px color-mix(in srgb,var(--halo) 90%,transparent)}}
 @media (prefers-reduced-motion:reduce){.hot{animation:none}}`;
-const POPUP_STYLE = `
-dialog{border:none;padding:0;width:min(420px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);overflow:auto;border-radius:28px;color:var(--primary-text-color,#e1e1e1);
-  background:var(--ha-dialog-surface-background,var(--card-background-color,#1c1c1c));box-shadow:0 12px 40px rgba(0,0,0,.4)}
-dialog::backdrop{background:rgba(0,0,0,.6)}
-.in{position:relative;padding:16px 14px 14px}
-.x{all:unset;box-sizing:border-box;position:absolute;z-index:1;right:8px;top:8px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;cursor:pointer}
-.x:hover,.x:focus-visible{background:color-mix(in srgb,currentColor 10%,transparent)}
-.x svg{width:24px;height:24px;fill:currentColor}`;
-
 class JzKettleBadge extends JzKettleCard {
-  set hass(hass) { super.hass = hass; if (this._popup) this._popup.card.hass = hass; }
-  setConfig(config) { this._closePopup(); super.setConfig(config); }
-
   _build() {
     this.shadowRoot.innerHTML = `<style>${BADGE_STYLE}</style><button id="badge"><svg viewBox="0 0 24 24"><path id="icon"/></svg>
       <span>${this._c.name ? `<small>${esc(this._c.name)}</small>` : ""}<span id="text"></span></span></button>`;
@@ -656,49 +733,15 @@ class JzKettleBadge extends JzKettleCard {
     b.title = label;
   }
   _click(e) {
-    if (!e.target.closest("button") || !this._hass) return;
-    if (!this._c.tap_action) this._openPopup();
-    else this.dispatchEvent(new CustomEvent("hass-action", { bubbles: true, composed: true, detail: { action: "tap", config: { entity: this._c.temperature, tap_action: this._c.tap_action } } }));
-  }
-
-  // The full card in a pop-up. It lives outside the badge, because Home Assistant takes a hidden badge off the page:
-  // a badge shown only while heating would otherwise take the pop-up with it when you press stop.
-  _openPopup() {
-    if (this._popup) return;
-    const host = document.createElement("div"), card = document.createElement("jz-kettle-card");
-    const { tap_action, visibility, ...config } = this._c;
-    host.attachShadow({ mode: "open" }).innerHTML = `<style>${POPUP_STYLE}</style><dialog><div class="in"><button class="x" aria-label="${esc(this._t("close"))}"><svg viewBox="0 0 24 24"><path d="${ICON.close}"/></svg></button></div></dialog>`;
-    const dialog = host.shadowRoot.querySelector("dialog"), close = () => this._closePopup();
-    card.setConfig({ ...config, type: "custom:jz-kettle-card", background: false });
-    card.hass = this._hass;
-    dialog.setAttribute("aria-label", this._c.name ?? "Kettle");
-    dialog.firstChild.append(card);
-    dialog.addEventListener("click", (e) => { if (e.target === dialog || e.composedPath().some((x) => x.className === "x")) close(); });
-    dialog.addEventListener("close", close);
-    host.addEventListener("hass-more-info", (e) => { // Home Assistant listens on its own element, which this pop-up is not inside
-      e.stopPropagation();
-      close();
-      (document.querySelector("home-assistant") ?? this).dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: e.detail }));
-    });
-    for (const n of ["popstate", "location-changed"]) window.addEventListener(n, close);
-    this._popup = { host, card, off: () => { for (const n of ["popstate", "location-changed"]) window.removeEventListener(n, close); } };
-    document.body.append(host);
-    dialog.showModal();
-  }
-  _closePopup() {
-    const p = this._popup;
-    if (!p) return;
-    this._popup = undefined;
-    p.off();
-    p.host.remove();
+    if (e.target.closest("button") && this._hass) this._tap();
   }
 
   static getConfigForm() {
     const form = super.getConfigForm(), more = form.schema.find((x) => x.name === "more");
     more.schema = more.schema.filter((x) => x.name !== "background");
-    form.schema.splice(form.schema.indexOf(more), 0, { name: "tap_action", selector: { ui_action: {} } });
+    form.schema = form.schema.filter((x) => x.name !== "layout");
     const { computeLabel, computeHelper } = form;
-    form.computeLabel = (s) => ({ tap_action: "When tapped", model: "Look in the pop-up" })[s.name] ?? computeLabel(s);
+    form.computeLabel = (s) => ({ model: "Look in the pop-up" })[s.name] ?? computeLabel(s);
     form.computeHelper = (s) => (s.name === "tap_action" ? "Opens the full kettle card in a pop-up, unless you choose something else." : computeHelper(s));
     return form;
   }

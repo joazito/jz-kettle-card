@@ -100,8 +100,23 @@ const take = () => calls.splice(0), throws = (f) => { try { f(); return false; }
   }
   let act; addEventListener("hass-action", (e) => { act = e.detail; }); b = badge({ ...FULL, tap_action: { action: "navigate", navigation_path: "#k" } }, fakeHass(50, "idle")); $(b, "button").click();
   eq("badge: own tap action", [act, popup()], [{ action: "tap", config: { entity: FULL.temperature, tap_action: { action: "navigate", navigation_path: "#k" } } }, undefined]);
+  for (const [layout, square] of [["picture", 232], ["ring", 280]]) for (const [w, h, bg] of [[80, 56, true], [200, 184, true], [500, 300, false], [240, "auto", false]]) {
+    // Sized before it is shown: resize events don't always arrive in a headless browser with virtual time
+    const room = document.createElement("section"); room.style.cssText = `display:grid;grid-template-rows:100%;width:${w}px;height:${h === "auto" ? h : h + "px"}`; document.body.append(room);
+    const s = card({ ...FULL, model: "classic", layout, background: bg }, fakeHass(54, "idle"), 0, room);
+    const fit = $(s, ".fit"), box = fit.getBoundingClientRect(), dial = $(s, ".dial").getBoundingClientRect(), k = dial.width / 280, off = (square === 232 ? 24 : 0) * k;
+    const inner = [box.width, box.height].map(Math.round), left = dial.left + off - box.left, top = dial.top + off - box.top;
+    eq(`${layout} fills ${w} x ${h}`, [Math.abs(k * square - Math.min(...inner)) < 1, Math.abs(left * 2 + k * square - box.width) < 1.5, Math.abs(top * 2 + k * square - box.height) < 1.5, box.width <= w && (h === "auto" ? Math.abs(box.height - w) < 1 : s.getBoundingClientRect().height <= h + 1)], [true, true, true, true]);
+    eq(`${layout}: only the kettle`, [$(s, "#main"), $(s, "[data-preset]"), text(s, "#temp"), getComputedStyle($(s, "#state")).display, getComputedStyle($(s, ".ring")).display, getComputedStyle($(s, ".bub")).fill], [null, null, "54", ...(layout === "ring" ? ["block", "inline"] : ["none", "none"]), "rgb(255, 255, 255)"]); room.remove();
+  }
+  { let s = card({ ...FULL, model: "classic", layout: "picture", name: "Tea" }, fakeHass(54, "idle")); take(); $(s, "#dial").click(); const p = popup().querySelector("jz-kettle-card");
+    eq("picture: a tap opens the whole card", [$(p, ".wrap").className.includes("picture"), text(p, "#main"), $(s, "#dial").getAttribute("aria-label"), take()], [false, "Boil", "Tea, 54°, Idle", []]);
+    s.hass = fakeHass(60, "heating"); eq("picture: pop-up follows the kettle", [text(p, "#temp"), text(p, "#main")], ["60", "Stop"]); popup().querySelector(".x").click(); eq("picture: pop-up closes", popup(), undefined);
+    act = undefined; s = card({ ...FULL, tap_action: { action: "toggle" } }, fakeHass(54, "idle")); $(s, "#dial").click(); eq("whole card: own tap action", [act?.config.tap_action.action, popup()], ["toggle", undefined]);
+    eq("bad layout is refused", throws(() => document.createElement("jz-kettle-card").setConfig({ ...FULL, layout: "tiny" })), true);
+    s = document.createElement("jz-kettle-card"); s.setConfig({ ...FULL, layout: "picture" }); const small = s.getGridOptions(); s.setConfig(FULL); eq("size in the grid", [small.rows, s.getGridOptions().rows], [3, undefined]); }
   const B = customElements.get("jz-kettle-badge"), bf = B.getConfigForm(), flat = (s) => s.flatMap((x) => (x.schema ? flat(x.schema) : [x.name]));
-  eq("badge: every editor field has a label", [flat(bf.schema).filter((n) => bf.computeLabel({ name: n }) === n), flat(bf.schema).includes("tap_action"), window.customBadges.length], [[], true, 1]);
+  eq("badge: every editor field has a label", [flat(bf.schema).filter((n) => bf.computeLabel({ name: n }) === n), flat(bf.schema).includes("tap_action") && !flat(bf.schema).includes("layout"), window.customBadges.length], [[], true, 1]);
 
   const K = customElements.get("jz-kettle-card"), form = K.getConfigForm();
   const names = (s) => s.flatMap((x) => (x.schema ? names(x.schema) : [x.name])), fields = names(form.schema);
