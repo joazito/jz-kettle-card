@@ -16,8 +16,9 @@ window.fakeHass = (temperature, status, o = {}) => {
 window.FULL = { type: "custom:jz-kettle-card", temperature: "sensor.kettle_temperature", status: "sensor.kettle_status", switch: "switch.kettle",
   target: "number.kettle_target_temperature", lifted: "binary_sensor.kettle_lifted", keep_warm: "switch.kettle_keep_warm",
   keep_warm_temperature: "number.kettle_keep_warm_temperature", keep_warm_time: "number.kettle_keep_warm_time", do_not_disturb: "switch.kettle_do_not_disturb" };
-window.card = (config, hass, light, into = document.body) => {
-  const c = document.createElement("jz-kettle-card"), w = document.createElement("div");
+window.badge = (config, hass, light) => card(config, hass, light, document.body, "jz-kettle-badge");
+window.card = (config, hass, light, into = document.body, tag = "jz-kettle-card") => {
+  const c = document.createElement(tag), w = document.createElement("div");
   c.setConfig(config); c.hass = hass;
   w.className = light ? "light" : "dark"; w.append(c); into.append(w);
   return c;

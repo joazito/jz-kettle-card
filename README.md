@@ -5,6 +5,7 @@ A Home Assistant dashboard card that shows and controls a smart kettle. The kett
 ![The six built-in looks](docs/models.png)
 
 - Six built-in looks, or a picture of your own kettle
+- A small [badge](#badge) for the top of your dashboard, which opens the card when tapped
 - Presets, exact target temperature, start and stop
 - Asks whether there is water inside before it starts heating
 - Shows when a command was sent and the kettle hasn't answered yet, and says so if no answer comes
@@ -27,7 +28,9 @@ This is a dashboard card, not an app. If you see "is not a valid app repository"
 
 ## Set up
 
-Add the *Kettle card* to a dashboard. It looks for a kettle by name and fills in what it finds. Only `temperature` is required, and controls without an entity are left out.
+Add the *Kettle card* to a dashboard. If it recognizes your kettle, it fills in everything it finds. Check the fields and choose the rest yourself. Only `temperature` is required, and controls without an entity are left out.
+
+Kettles that only have a `water_heater` or `climate` entity, without a separate temperature sensor, don't work yet.
 
 ```yaml
 type: custom:jz-kettle-card
@@ -56,7 +59,7 @@ target: number.kettle_target_temperature
 | `same_colors` | `false` | While heating, the kettle is always red. `true` gives it the colour of the temperature instead, the same as when it cools down |
 | `confirm` | `true` | Ask about water before heating |
 | `background` | `true` | `false` removes the card's background, for use inside a pop-up |
-| `heating_states` | `heating, boiling, on` | `status` values that mean the kettle is heating |
+| `heating_states` | `heating`, `boiling`, `on` and a few similar ones | `status` values that mean the kettle is heating |
 | `boiling_states` | `boiling` | `status` values that mean it is boiling |
 | `start_action`, `stop_action` | | [Your own actions](#kettles-that-need-their-own-action) |
 
@@ -67,6 +70,23 @@ presets:
   - temperature: 95
     name: Black tea
 ```
+
+### Badge
+
+![The badge while cold, cooling down and heating](docs/badge.png)
+
+The badge shows the kettle at the top of a dashboard, and tapping it opens the full card in a pop-up. Edit the dashboard, select **Add badge** and pick *Kettle badge*. In YAML:
+
+```yaml
+badges:
+  - type: custom:jz-kettle-badge
+    temperature: sensor.kettle_temperature
+    status: sensor.kettle_status
+    switch: switch.kettle
+    target: number.kettle_target_temperature
+```
+
+It takes the same options as the card, which also set up the pop-up, except `background`. `name` adds a small label. `tap_action` does something else when tapped, such as opening another page. To show the badge only while the kettle is heating, use the *Visibility* tab in its editor.
 
 ### Your own picture
 

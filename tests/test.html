@@ -79,10 +79,68 @@ const take = () => calls.splice(0), throws = (f) => { try { f(); return false; }
   const d = card({ ...FULL, model: "dial" }, fakeHass(0, "idle", { lifted: 1 })); eq("no number while lifted", [text(d, "#temp"), getComputedStyle($(d, ".temp i")).display], ["–", "none"]);
   c.hass = fakeHass(21, "idle"); $(c, ".jug"); c.shadowRoot.getAnimations().forEach((a) => { if (a.transitionProperty) a.finish(); }); eq("back on the base", [text(c, "#temp"), shown(".jug"), shown(".arc")], ["21", "1", "1"]);
 
+  const tag = (b) => [text(b, "#text"), $(b, "button").className], popup = () => document.querySelector("body > div:not([class])")?.shadowRoot;
+  let b = badge(FULL, fakeHass(54, "idle")); eq("badge: warm", tag(b), ["54°", "warm"]);
+  b.hass = fakeHass(54, "heating", { target: 90 }); eq("badge: heating", [tag(b), $(b, "button").getAttribute("aria-label")], [["54° → 90°", "hot"], "54° → 90°, Heating to 90°"]);
+  b.hass = fakeHass(99, "boiling"); eq("badge: boiling", tag(b), ["99° → 99°", "hot boil"]);
+  b.hass = fakeHass(0, "idle", { lifted: 1 }); eq("badge: off the base", tag(b), ["—", ""]);
+  b.hass = fakeHass("unavailable", "idle"); eq("badge: unavailable", tag(b), ["—", "off"]);
+  b.hass = fakeHass(122, "idle", { f: 1 }); eq("badge: Fahrenheit", [tag(b), $(b, "button").style.getPropertyValue("--c")], [["122°", "warm"], "rgb(244,255,30)"]);
+  b = badge({ ...FULL, same_colors: true }, fakeHass(60, "heating")); eq("badge: same colours", [$(b, "button").className, $(b, "button").style.getPropertyValue("--c")], ["hot same", "rgb(255,213,30)"]);
+  b = badge({ temperature: FULL.temperature, switch: FULL.switch }, fakeHass(50, "", { switch: "on" })); eq("badge: no target", tag(b), ["50°", "hot"]);
+  b = badge({ ...FULL, name: "<i>K</i>", confirm: false }, fakeHass(50, "heating")); eq("badge: name is not HTML", text(b, "small"), "<i>K</i>");
+  take(); $(b, "button").click(); let inside = popup().querySelector("jz-kettle-card");
+  eq("badge: opens the full card", [popup().querySelector("dialog").open, text(inside, "#main"), $(inside, "ha-card").className], [true, "Stop", "bare"]);
+  b.remove(); $(inside, "#main").click(); eq("badge: pop-up works when the badge is hidden", take(), [["switch", "turn_off", { entity_id: "switch.kettle" }]]);
+  b.hass = fakeHass(51, "idle"); eq("badge: pop-up follows the kettle", [text(inside, "#temp"), text(inside, "#main")], ["51", "Boil"]);
+  let more; const ha = document.createElement("home-assistant"); document.body.append(ha); ha.addEventListener("hass-more-info", (e) => { more = e.detail.entityId; });
+  $(inside, "#dial").click(); eq("badge: details close the pop-up", [more, popup()], [FULL.temperature, undefined]); ha.remove();
+  for (const how of [() => popup().querySelector(".x").click(), () => popup().querySelector("dialog").click(), () => popup().querySelector("dialog").close(), () => dispatchEvent(new Event("location-changed"))]) {
+    b = badge(FULL, fakeHass(50, "idle")); $(b, "button").click(); const was = !!popup(); how(); await wait(20); eq("badge: pop-up closes, " + how.toString().slice(6, 60), [was, popup()], [true, undefined]);
+  }
+  let act; addEventListener("hass-action", (e) => { act = e.detail; }); b = badge({ ...FULL, tap_action: { action: "navigate", navigation_path: "#k" } }, fakeHass(50, "idle")); $(b, "button").click();
+  eq("badge: own tap action", [act, popup()], [{ action: "tap", config: { entity: FULL.temperature, tap_action: { action: "navigate", navigation_path: "#k" } } }, undefined]);
+  const B = customElements.get("jz-kettle-badge"), bf = B.getConfigForm(), flat = (s) => s.flatMap((x) => (x.schema ? flat(x.schema) : [x.name]));
+  eq("badge: every editor field has a label", [flat(bf.schema).filter((n) => bf.computeLabel({ name: n }) === n), flat(bf.schema).includes("tap_action"), window.customBadges.length], [[], true, 1]);
+
   const K = customElements.get("jz-kettle-card"), form = K.getConfigForm();
   const names = (s) => s.flatMap((x) => (x.schema ? names(x.schema) : [x.name])), fields = names(form.schema);
   eq("every editor field has a label", fields.filter((n) => form.computeLabel({ name: n }) === n), []);
   const stub = K.getStubConfig(fakeHass(50, "idle")); eq("finds the kettle by itself", [stub.temperature, stub.status, stub.switch, stub.target, stub.keep_warm], [FULL.temperature, FULL.status, FULL.switch, FULL.target, FULL.keep_warm]);
+  // Kettles as real integrations name them: [entity, internal name, state, attributes]
+  const home = (device, list, more = []) => { const h = { states: {}, entities: {}, devices: { k: device, x: { name: "Office" } } };
+    for (const [d, l] of [["k", list], ["x", more]]) for (const [id, key, state = "on", attributes = {}, extra = {}] of l) { h.states[id] = { entity_id: id, state, attributes }; h.entities[id] = { entity_id: id, device_id: d, translation_key: key, ...extra }; } return h; };
+  const C = { device_class: "temperature", unit_of_measurement: "°C" }, office = [["sensor.office_temperature", "", "21", C], ["switch.office_power", "", "on"], ["number.office_target_temperature", "", "20", C]];
+  const kettles = {
+    "Xiaomi (xiaomi_miot)": [{ name: "Xiaomi Smart Kettle 2 Pro", model: "xiaomi.kettle.v20", manufacturer: "xiaomi" }, [["number.xiaomi_v20_5eb0_keep_warm_temperature", "kettle-keep_warm_temperature", "45", C], ["switch.xiaomi_v20_5eb0_lift_remember_temp", "function-lift_remember_temp"],
+      ["switch.xiaomi_v20_5eb0_custom_knob_temp", "function-custom_knob_temp"], ["switch.xiaomi_v20_5eb0_keep_warm_reminder", "function-keep_warm_reminder"], ["switch.xiaomi_v20_5eb0_boiling_reminder", "function-boiling_reminder"], ["switch.xiaomi_v20_5eb0_auto_keep_warm", "kettle-auto_keep_warm"],
+      ["switch.xiaomi_v20_5eb0_switch_status", "kettle-on"], ["switch.xiaomi_v20_5eb0_no_disturb", "no_disturb-no_disturb"], ["sensor.xiaomi_v20_5eb0_warming_time", "function-warming_time", "0"], ["sensor.xiaomi_v20_5eb0_status", "kettle-status", "idle"], ["sensor.xiaomi_v20_5eb0_temperature", "kettle-temperature", "19", C],
+      ["number.xiaomi_v20_5eb0_target_mode", "function-target_mode", "1"], ["number.xiaomi_v20_5eb0_keep_warm_time", "function-keep_warm_time", "1440"], ["number.xiaomi_v20_5eb0_target_temperature", "kettle-target_temperature", "99", { unit_of_measurement: "°C" }], ["binary_sensor.xiaomi_v20_5eb0_kettle_lifting", "function-kettle_lifting", "off"]],
+      { temperature: "sensor.xiaomi_v20_5eb0_temperature", status: "sensor.xiaomi_v20_5eb0_status", switch: "switch.xiaomi_v20_5eb0_switch_status", target: "number.xiaomi_v20_5eb0_target_temperature", lifted: "binary_sensor.xiaomi_v20_5eb0_kettle_lifting", keep_warm: "switch.xiaomi_v20_5eb0_auto_keep_warm",
+        keep_warm_temperature: "number.xiaomi_v20_5eb0_keep_warm_temperature", keep_warm_time: "number.xiaomi_v20_5eb0_keep_warm_time", do_not_disturb: "switch.xiaomi_v20_5eb0_no_disturb", model: "xiaomi-2-pro", keep_warm_max: 90 }],
+    "Tuya, in Portuguese": [{ name: "Chaleira" }, [["sensor.chaleira_temperatura_atual_2", "current_temperature", "unavailable", C], ["sensor.chaleira_temperatura_atual", "current_temperature", "40", C], ["sensor.chaleira_estado", "status", "standby"], ["number.chaleira_temperatura_apos_fervura", "temperature_after_boiling", "50", C],
+      ["number.chaleira_temperatura", "temperature", "90", C], ["number.chaleira_tempo", "heat_preservation_time", "30"], ["switch.chaleira_manter", "heat_preservation"], ["switch.chaleira_iniciar", "start"]],
+      { temperature: "sensor.chaleira_temperatura_atual", status: "sensor.chaleira_estado", switch: "switch.chaleira_iniciar", target: "number.chaleira_temperatura", keep_warm: "switch.chaleira_manter", keep_warm_time: "number.chaleira_tempo", model: "classic" }],
+    "Fellow EKG Pro": [{ name: "Fellow Stagg EKG Pro", manufacturer: "Fellow" }, [["sensor.fellow_stagg_ekg_pro_target_temperature", undefined, "95", C], ["sensor.fellow_stagg_ekg_pro_boil_threshold", undefined, "99", C], ["sensor.fellow_stagg_ekg_pro_current_temperature", undefined, "22", C], ["sensor.fellow_stagg_ekg_pro_mode", undefined, "S_Off"],
+      ["sensor.fellow_stagg_ekg_pro_kettle_state", "kettle_state", "off", { options: ["off", "heating", "at_temperature", "keeping_warm"] }], ["number.fellow_stagg_ekg_pro_set_target", undefined, "95", C], ["number.fellow_stagg_ekg_pro_hold_duration", undefined, "30"], ["binary_sensor.fellow_stagg_ekg_pro_lifted", undefined, "off"],
+      ["switch.fellow_stagg_ekg_pro_heater_element_direct"], ["switch.fellow_stagg_ekg_pro_warming"], ["switch.fellow_stagg_ekg_pro_heating"]],
+      { temperature: "sensor.fellow_stagg_ekg_pro_current_temperature", status: "sensor.fellow_stagg_ekg_pro_kettle_state", switch: "switch.fellow_stagg_ekg_pro_heating", target: "number.fellow_stagg_ekg_pro_set_target", lifted: "binary_sensor.fellow_stagg_ekg_pro_lifted", keep_warm: "switch.fellow_stagg_ekg_pro_warming", keep_warm_time: "number.fellow_stagg_ekg_pro_hold_duration", model: "gooseneck" }],
+    "Mi Kettle Pro": [{ name: "Mi Kettle Pro" }, [["sensor.mi_kettle_pro_operational_mode", "operational_mode", "monitor", { options: ["control", "monitor"] }], ["sensor.mi_kettle_pro_device_status", "status", "keeping warm"], ["sensor.mi_kettle_pro_current_temperature", "current_temperature", "50", C],
+      ["number.mi_kettle_pro_warming_temperature", "warm_temperature", "50", C], ["number.mi_kettle_pro_heating_temperature", "heat_temperature", "90", C], ["switch.mi_kettle_pro_auto_keep_warm_after_lift_off", "auto_keep_warm"]],
+      { temperature: "sensor.mi_kettle_pro_current_temperature", status: "sensor.mi_kettle_pro_device_status", target: "number.mi_kettle_pro_heating_temperature", keep_warm: "switch.mi_kettle_pro_auto_keep_warm_after_lift_off", keep_warm_temperature: "number.mi_kettle_pro_warming_temperature", model: "classic" }],
+    "Cosori, own name": [{ name: "Cosori Kettle", name_by_user: "Tea" }, [["sensor.tea_target_temperature", undefined, "80", C], ["sensor.tea_mybrew_setting", undefined, "70", C], ["sensor.tea_temperature", undefined, "33", C], ["sensor.tea_heating_status", undefined, "Off"], ["switch.tea_baby_formula_mode"], ["number.tea_keep_warm_duration", undefined, "60"]],
+      { temperature: "sensor.tea_temperature", status: "sensor.tea_heating_status", keep_warm_time: "number.tea_keep_warm_duration", model: "classic" }],
+  };
+  for (const [name, [device, list, want]] of Object.entries(kettles)) {
+    const h = home(device, list, office), got = K.getStubConfig(h), sorted = (o) => Object.fromEntries(Object.entries(o ?? {}).sort());
+    eq("finds " + name, sorted(got), sorted(want)); eq(name + ": works in the card", throws(() => { document.createElement("jz-kettle-card").setConfig(got); }), false);
+    const [ofCard, ofBadge] = [window.customCards, window.customBadges].map((x) => x[0].getEntitySuggestion(h, list[0][0])?.config);
+    eq(name + ": suggested for any of its entities", [ofCard?.type, ofBadge?.type, ofCard?.temperature], ["custom:jz-kettle-card", "custom:jz-kettle-badge", want.temperature]);
+    eq(name + ": not suggested for other devices", window.customCards[0].getEntitySuggestion(h, "sensor.office_temperature"), null);
+  }
+  const plug = home({ name: "Kettle" }, [["sensor.kettle_temperature", undefined, "30", C], ["sensor.kettle_power", undefined, "2000", { device_class: "power" }], ["switch.kettle"]], office);
+  eq("a smart plug is not a kettle", window.customCards[0].getEntitySuggestion(plug, "switch.kettle"), null);
+  eq("no kettle, no crash", [K.getStubConfig(home({ name: "K" }, [], office)).temperature, K.getStubConfig({ states: {} }).temperature, K.getStubConfig(undefined).temperature], ["sensor.office_temperature", "sensor.kettle_temperature", "sensor.kettle_temperature"]);
   const failed = out.filter((l) => l.startsWith("FAIL"));
   document.body.innerHTML = `<pre id="result" style="color:#fff">${out.join("\n").replace(/</g, "&lt;")}\n\n${failed.length ? `${failed.length} FAILED` : `PASS (${out.length} checks)`}</pre>`;
   document.title = failed.length ? "FAILED" : "PASS";
