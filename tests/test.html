@@ -153,6 +153,13 @@ const take = () => calls.splice(0), throws = (f) => { try { f(); return false; }
     eq(name + ": suggested for any of its entities", [ofCard?.type, ofBadge?.type, ofCard?.temperature], ["custom:jz-kettle-card", "custom:jz-kettle-badge", want.temperature]);
     eq(name + ": not suggested for other devices", window.customCards[0].getEntitySuggestion(h, "sensor.office_temperature"), null);
   }
+  const words = { de: ["Aufheizen", "Abkochen", "In Standby"], it: ["riscaldamento in corso", "Ebollizione in corso", "Standby"], mek02: ["Bollitura acqua in corso...", undefined, "Spegni"], fr: ["Chauffage d’eau en cours…", "Ébullition en cours", "En veille"], tr: ["Isıtılıyor", "Kaynatılıyor", "Beklemede"], pl: ["Podgrzewanie", "Wrzenie", "Tryb gotowości"], uk: ["Нагрівається", "Кипить", "Режим очікування"], zh: ["加热中", "沸腾中", "定温中"], simple: ["Busy", undefined, "Idle"] };
+  for (const [lang, [heats, boils, idle]] of Object.entries(words)) {
+    const see = (s) => { const c = card({ ...FULL }, fakeHass(54, s)), r = [text(c, "#main"), text(c, "#state")]; c.parentElement.remove(); return r; };
+    eq(`${lang}: heating word`, see(heats)[0], "Stop"); if (boils) eq(`${lang}: boiling word`, see(boils), ["Stop", "Boiling"]); eq(`${lang}: other word is not heating`, see(idle)[0] === "Stop", false);
+  }
+  const italian = home({ name: "Bollitore", model: "xiaomi.kettle.v20", manufacturer: "xiaomi" }, [["sensor.xiaomi_v20_1af3_temperature", "kettle-temperature", "19", C], ["sensor.xiaomi_v20_1af3_status", "kettle-status", "Mantenimento in caldo", {}, { platform: "xiaomi_miot" }]], office);
+  eq("finds a translated status", K.getStubConfig(italian).status, "sensor.xiaomi_v20_1af3_status");
   const plug = home({ name: "Kettle" }, [["sensor.kettle_temperature", undefined, "30", C], ["sensor.kettle_power", undefined, "2000", { device_class: "power" }], ["switch.kettle"]], office);
   eq("a smart plug is not a kettle", window.customCards[0].getEntitySuggestion(plug, "switch.kettle"), null);
   eq("no kettle, no crash", [K.getStubConfig(home({ name: "K" }, [], office)).temperature, K.getStubConfig({ states: {} }).temperature, K.getStubConfig(undefined).temperature], ["sensor.office_temperature", "sensor.kettle_temperature", "sensor.kettle_temperature"]);

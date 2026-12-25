@@ -31,7 +31,9 @@ This is a dashboard card, not an app. If you see "is not a valid app repository"
 
 Add the *Kettle card* to a dashboard. If it recognizes your kettle, it fills in everything it finds. Check the fields and choose the rest yourself. Only `temperature` is required, and controls without an entity are left out.
 
-Kettles that only have a `water_heater` or `climate` entity, without a separate temperature sensor, don't work yet.
+Kettles that only have a `water_heater` or `climate` entity, without a separate temperature sensor, don't work yet. If yours has one of those *and* separate sensors and switches, use the separate ones.
+
+**The entity names below are only examples.** Replace each one with your own: open your kettle under Settings → Devices & services to see them.
 
 ```yaml
 type: custom:jz-kettle-card
@@ -62,8 +64,8 @@ target: number.kettle_target_temperature
 | `same_colors` | `false` | While heating, the kettle is always red. `true` gives it the colour of the temperature instead, the same as when it cools down |
 | `confirm` | `true` | Ask about water before heating |
 | `background` | `true` | `false` removes the card's background, for use inside a pop-up |
-| `heating_states` | `heating`, `boiling`, `on` and a few similar ones | `status` values that mean the kettle is heating |
-| `boiling_states` | `boiling` | `status` values that mean it is boiling |
+| `heating_states` | `heating`, `boiling`, `on`, `busy` and similar, plus Xiaomi's translations | `status` values that mean the kettle is heating |
+| `boiling_states` | `boiling`, plus Xiaomi's translations | `status` values that mean it is boiling |
 | `start_action`, `stop_action` | | [Your own actions](#kettles-that-need-their-own-action) |
 
 ```yaml
@@ -134,6 +136,16 @@ stop_action:
 ```
 
 Kettles that Home Assistant exposes as a `water_heater` or `climate` entity aren't supported directly yet.
+
+### The Stop button doesn't appear
+
+If the button goes back to *Boil* although the kettle is heating, the card doesn't recognize the kettle's status. Check that `status` is set, and look at what that sensor says while the kettle heats. If it's a word the card doesn't know, add it:
+
+```yaml
+heating_states: heating, my kettle's word
+```
+
+The Xiaomi Miot integration can translate the status itself (*Translation property value description* in its options). The card knows Xiaomi's translations, but if one is missing, turning that option off also helps.
 
 ## Safety
 

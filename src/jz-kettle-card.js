@@ -65,7 +65,10 @@ const MISSING = [undefined, null, "", "unknown", "unavailable"];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const svg = (n) => `<svg class="i" viewBox="0 0 24 24"><path d="${ICON[n]}"/></svg>`;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const list = (v) => (Array.isArray(v) ? v : String(v).split(",")).map((x) => String(x).trim().toLowerCase().replace(/[ -]/g, "_")).filter(Boolean);
+// Xiaomi's own translations of "heating" and "boiling", from miot-spec.org. The Xiaomi Miot integration can put them in the status itself.
+const HEATING_WORDS = "加热中, 烧水中, التسخين, aufheizen, calentando, chauffage en cours, riscaldamento in corso, 가열 중, verwarmen, podgrzewanie, нагрев, isıtılıyor, нагрівається, 加熱中, wasser aufheizen, heating water, calentando agua, chauffage d’eau en cours, bollitura acqua in corso, 물 가열 중, water wordt opgewarmd, podgrzewanie wody, aquecendo a água, нагрев воды, su ısıtılıyor, підігрівання води, 煲水中";
+const BOILING_WORDS = "沸腾中, الغليان, abkochen, hirviendo, ébullition en cours, ebollizione in corso, 끓이는 중, koken, wrzenie, кипячение, kaynatılıyor, кипить, 沸騰中";
+const list = (v) => (Array.isArray(v) ? v : String(v).split(",")).map((x) => String(x).trim().replace(/[.…]+$/, "").toLowerCase().replace(/[ -]/g, "_")).filter(Boolean);
 const number = (v) => (MISSING.includes(v) ? NaN : Number(v));
 
 // Colour for a temperature in Celsius: grey below 40, lime at 40, yellow at 54, orange at 75, red at 100.
@@ -299,7 +302,7 @@ function kettleOf(hass, sensor) {
   const config = {};
   for (const [field, [domain, wanted, unwanted, warmth]] of Object.entries(FIND)) {
     const avoid = new RegExp(unwanted), fits = all.filter((s) => s.entity_id.startsWith(domain + ".") && (warmth === undefined || isWarmth(s, domain) === warmth)
-      && !keys(s).some((k) => avoid.test(k)) && !(field === "temperature" && registry[s.entity_id]?.entity_category === "diagnostic") && (field !== "status" || speaks(s)));
+      && !keys(s).some((k) => avoid.test(k)) && !(field === "temperature" && registry[s.entity_id]?.entity_category === "diagnostic") && (field !== "status" || speaks(s) || registry[s.entity_id]?.platform === "xiaomi_miot"));
     for (const w of wanted) {
       const found = fits.filter((s) => keys(s).some((k, i) => (k || i) && new RegExp(w).test(k)));
       if (found.length) { config[field] = (found.find((s) => !MISSING.includes(s.state)) ?? found[0]).entity_id; break; }
@@ -340,8 +343,8 @@ class JzKettleCard extends HTMLElement {
     if (config.layout && config.layout !== "full" && !SMALL[config.layout]) throw new Error(`Unknown layout '${config.layout}'. Use full, ${Object.keys(SMALL).join(" or ")}`);
     this._closePopup();
     this._c = { confirm: true, ...config };
-    this._heating = list(config.heating_states ?? "heating, boiling, on, heat, boil, heating_temp, boiling_temp, pre_boil");
-    this._boiling = list(config.boiling_states ?? "boiling");
+    this._heating = list(config.heating_states ?? `heating, boiling, on, heat, boil, busy, heating_temp, boiling_temp, pre_boil, ${HEATING_WORDS}, ${BOILING_WORDS}`);
+    this._boiling = list(config.boiling_states ?? `boiling, ${BOILING_WORDS}`);
     this._pending = {}; // values tapped here but not yet confirmed by Home Assistant
     this._target = undefined;
     this._built = undefined;
