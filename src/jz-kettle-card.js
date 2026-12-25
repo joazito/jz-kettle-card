@@ -347,6 +347,7 @@ class JzKettleCard extends HTMLElement {
     this._c = { confirm: true, ...config };
     this._heating = list(config.heating_states ?? `heating, boiling, on, heat, boil, busy, heating_temp, boiling_temp, pre_boil, ${HEATING_WORDS}, ${BOILING_WORDS}`);
     this._boiling = list(config.boiling_states ?? `boiling, ${BOILING_WORDS}`);
+    this._warmEnds = undefined;
     this._pending = {}; // values tapped here but not yet confirmed by Home Assistant
     this._target = undefined;
     this._built = undefined;
@@ -356,7 +357,7 @@ class JzKettleCard extends HTMLElement {
     }
     this._render();
   }
-  set hass(hass) { this._hass = hass; this._render(); if (this._popup) this._popup.card.hass = hass; }
+  set hass(hass) { this._hass = hass; this._render(); if (this._warmEnds) this._endWarm(); if (this._popup) this._popup.card.hass = hass; }
   getCardSize() { return SMALL[this._c?.layout] ? 4 : 9; }
   getGridOptions() {
     return { ring: { columns: 6, rows: 4, min_columns: 2, min_rows: 1 }, picture: { columns: 4, rows: 3, min_columns: 1, min_rows: 1 } }[this._c?.layout] ?? { columns: 12, min_columns: 6 };
@@ -559,16 +560,27 @@ class JzKettleCard extends HTMLElement {
   }
   // On some kettles this switch is only a setting for the next time: one that is already keeping warm carries on until it is stopped
   async _toggleWarm() {
-    const on = this._val("keep_warm") === "on", stop = on && this._keepingWarm();
+    const on = this._val("keep_warm") === "on";
     if (!on && this._c.keep_warm_temperature) { // start from the temperature the water is heated to, unless that is too hot to keep, like boiling
       const goal = this._goal(), [min, max] = this._warmLimits();
       if (goal >= min && goal <= max && goal !== this._num("keep_warm_temperature")) this._put("keep_warm_temperature", goal, 1500);
     }
+    this._warmEnds = undefined;
     await this._call(this._c.keep_warm, "toggle");
-    if (!stop) return;
-    await new Promise((r) => setTimeout(r, 1000));
-    await this._switchOff();
-    [2500, 7000].forEach((ms) => setTimeout(() => this._refresh(), ms));
+    if (!on) return;
+    // The status can be a minute old, so ask for a new one and keep watching: it may still say heating, or the kettle may only now start keeping warm
+    this._warmEnds = Date.now();
+    [1000, 5000, 12000].forEach((ms) => setTimeout(() => { if (this._warmEnds) this._refresh(); }, ms));
+    setTimeout(() => this._endWarm(), 1000);
+  }
+  _endWarm() {
+    const since = Date.now() - this._warmEnds;
+    if (!(since >= 900)) return; // not switched off here, or only just
+    if (this._keepingWarm()) {
+      this._warmEnds = undefined;
+      this._switchOff();
+      [2500, 7000].forEach((ms) => setTimeout(() => this._refresh(), ms));
+    } else if (!this._hot() && since > 90000) this._warmEnds = undefined; // it has finished: leave whatever is started later alone
   }
   async _stop() {
     this._expect(false);

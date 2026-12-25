@@ -156,7 +156,13 @@ const take = () => calls.splice(0), throws = (f) => { try { f(); return false; }
   for (const [status, warm, extra, want] of [["Keep Warm", 1, {}, ["toggle", "turn_off"]], ["Mantenimento in caldo", 1, {}, ["toggle", "turn_off"]], ["cooling_down", 1, {}, ["toggle", "turn_off"]], ["heating", 1, {}, ["toggle"]], ["idle", 1, {}, ["toggle"]], ["keep_warm", 0, {}, ["toggle"]],
     ["keep_warm", 1, { stop_action: { action: "button.press", target: { entity_id: "button.kettle_stop" } } }, ["toggle", "press"]]]) {
     take(); const k = card({ ...FULL, ...extra }, fakeHass(70, status, { warm })); $(k, "[data-toggle=keep_warm]").click(); await wait(1200);
-    eq(`keep warm button, ${warm ? "on" : "off"}, ${status}${extra.stop_action ? ", own stop" : ""}`, take().map((x) => x[1]), want); await wait(7000); k.parentElement.remove(); take();
+    eq(`keep warm button, ${warm ? "on" : "off"}, ${status}${extra.stop_action ? ", own stop" : ""}`, take().map((x) => x[1]).filter((x) => x !== "update_entity"), want); await wait(13000); k.parentElement.remove(); take();
+  }
+  for (const [name, ...later] of [["old reading", [1500, "heating"], [800, "keep warm"]], ["warms only after heating", [60000, "heating"], [60000, "keep warm"]], ["finishes normally", [60000, "idle"], [60000, "idle"], [1000, "keep warm"]], ["switched on again", [3000, "heating"], [0], [3000, "keep warm"]]]) {
+    take(); const k = card(FULL, fakeHass(69, "heating", { warm: 1, target: 70, switch: "on" })), tap = () => $(k, "[data-toggle=keep_warm]").click(); tap(); k.hass = fakeHass(69, "heating", { target: 70, switch: "on" });
+    for (const [ms, status] of later) { await wait(ms); if (status) k.hass = fakeHass(70, status, { target: 70, warm: name === "switched on again" && status === "keep warm" }); else tap(); }
+    k.hass = k._hass; await wait(100); const seen = take(); eq(`keep warm off, ${name}: stops once or not at all`, seen.filter((x) => x[1] === "turn_off").length, /old|only/.test(name) ? 1 : 0);
+    eq(`keep warm off, ${name}: asks for a new reading`, seen.some((x) => x[1] === "update_entity"), true); k.parentElement.remove(); await wait(13000); take();
   }
   const warmTo = async (target, o = {}, extra = {}, tap) => { take(); const k = card({ ...FULL, ...extra }, fakeHass(50, "heating", { target, ...o })); $(k, "[data-toggle=keep_warm]").click(); if (tap) $(k, "[data-step=keep_warm_temperature][data-dir='1']").click();
     const shown = text(k, "#keep_warm_temperature"); await wait(1700); k.parentElement.remove(); return [shown, ...take().filter((x) => x[1] === "set_value").map((x) => x[2].value)]; };
@@ -167,7 +173,7 @@ const take = () => calls.splice(0), throws = (f) => { try { f(); return false; }
   eq("keep warm: same value is not sent", await warmTo(45), ["45°"]);
   eq("keep warm: turning it off changes no temperature", await warmTo(70, { warm: 1 }), ["45°"]);
   eq("keep warm: works without its temperature", (await warmTo(70, {}, { keep_warm_temperature: undefined })).slice(1), []);
-  { take(); const k = card(FULL, fakeHass(50, "idle", { target: 99 })); $(k, "[data-preset='80']").click(); $(k, "[data-toggle=keep_warm]").click(); await wait(1700); eq("keep warm: follows the chosen preset before heating", take().at(-1), ["number", "set_value", { entity_id: "number.kettle_keep_warm_temperature", value: 80 }]); k.parentElement.remove(); }
+  { take(); const k = card(FULL, fakeHass(50, "idle", { target: 99 })); $(k, "[data-preset='80']").click(); $(k, "[data-toggle=keep_warm]").click(); await wait(1700); eq("keep warm: follows the chosen preset before heating", take().filter((x) => x[1] === "set_value").at(-1), ["number", "set_value", { entity_id: "number.kettle_keep_warm_temperature", value: 80 }]); k.parentElement.remove(); }
   const words = { de: ["Aufheizen", "Abkochen", "In Standby"], it: ["riscaldamento in corso", "Ebollizione in corso", "Standby"], mek02: ["Bollitura acqua in corso...", undefined, "Spegni"], fr: ["Chauffage d’eau en cours…", "Ébullition en cours", "En veille"], tr: ["Isıtılıyor", "Kaynatılıyor", "Beklemede"], pl: ["Podgrzewanie", "Wrzenie", "Tryb gotowości"], uk: ["Нагрівається", "Кипить", "Режим очікування"], zh: ["加热中", "沸腾中", "定温中"], simple: ["Busy", undefined, "Idle"] };
   for (const [lang, [heats, boils, idle]] of Object.entries(words)) {
     const see = (s) => { const c = card({ ...FULL }, fakeHass(54, s)), r = [text(c, "#main"), text(c, "#state")]; c.parentElement.remove(); return r; };
