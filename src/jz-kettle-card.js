@@ -68,6 +68,8 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // Xiaomi's own translations of "heating" and "boiling", from miot-spec.org. The Xiaomi Miot integration can put them in the status itself.
 const HEATING_WORDS = "加热中, 烧水中, التسخين, aufheizen, calentando, chauffage en cours, riscaldamento in corso, 가열 중, verwarmen, podgrzewanie, нагрев, isıtılıyor, нагрівається, 加熱中, wasser aufheizen, heating water, calentando agua, chauffage d’eau en cours, bollitura acqua in corso, 물 가열 중, water wordt opgewarmd, podgrzewanie wody, aquecendo a água, нагрев воды, su ısıtılıyor, підігрівання води, 煲水中";
 const BOILING_WORDS = "沸腾中, الغليان, abkochen, hirviendo, ébullition en cours, ebollizione in corso, 끓이는 중, koken, wrzenie, кипячение, kaynatılıyor, кипить, 沸騰中";
+// Keeping warm, or cooling down to that temperature
+const WARM_WORDS = "keeping_warm, warming, holding, hold, hold warm, cooling, cooling down, 降温中, keep warm, keeping warm, 定温中, keepwarm, 保温, 保温中, التبريد, abkühlen, enfriando, refroidissement en cours, raffreddamento in corso, 식히는 중, afkoelen, schładzanie, охлаждение, soğutuluyor, охолоджується, 降溫中, الاحتفاظ بالحرارة, warmhalten, manteniendo caliente, maintien au chaud en cours, mantenimento in caldo, 보온 중, warmhouden, utrzymywanie ciepła, поддержание тепла, sıcak tutuluyor, підтримує тепло, 定溫中, mantenimento del calore, warm houden, mantendo morno, підігрів, 保溫中, 냉각 중, aan het afkoelen, esfriando, охолодження";
 const list = (v) => (Array.isArray(v) ? v : String(v).split(",")).map((x) => String(x).trim().replace(/[.…]+$/, "").toLowerCase().replace(/[ -]/g, "_")).filter(Boolean);
 const number = (v) => (MISSING.includes(v) ? NaN : Number(v));
 
@@ -372,6 +374,7 @@ class JzKettleCard extends HTMLElement {
   _celsius(t) { return this._f ? (t - 32) / 1.8 : t; }
   _status() { const s = this._val("status"); return MISSING.includes(s) ? undefined : list(s)[0]; }
   // The status sensor decides when there is one: some kettles leave their switch on after boiling
+  _keepingWarm() { return list(WARM_WORDS).includes(this._status()); }
   _hot() { return this._c.status ? this._heating.includes(this._status()) : this._val("switch") === "on"; }
   _language() {
     const lang = String(this._hass.locale?.language ?? this._hass.language ?? "en").split("-")[0];
@@ -554,8 +557,24 @@ class JzKettleCard extends HTMLElement {
       await this._call(this._c.switch, "turn_on");
     }
   }
+  // On some kettles this switch is only a setting for the next time: one that is already keeping warm carries on until it is stopped
+  async _toggleWarm() {
+    const on = this._val("keep_warm") === "on", stop = on && this._keepingWarm();
+    if (!on && this._c.keep_warm_temperature) { // start from the temperature the water is heated to, unless that is too hot to keep, like boiling
+      const goal = this._goal(), [min, max] = this._warmLimits();
+      if (goal >= min && goal <= max && goal !== this._num("keep_warm_temperature")) this._put("keep_warm_temperature", goal, 1500);
+    }
+    await this._call(this._c.keep_warm, "toggle");
+    if (!stop) return;
+    await new Promise((r) => setTimeout(r, 1000));
+    await this._switchOff();
+    [2500, 7000].forEach((ms) => setTimeout(() => this._refresh(), ms));
+  }
   async _stop() {
     this._expect(false);
+    await this._switchOff();
+  }
+  async _switchOff() {
     if (this._c.stop_action) await this._custom(this._c.stop_action, this._goal());
     else if (this._c.switch) await this._call(this._c.switch, "turn_off");
   }
@@ -583,7 +602,8 @@ class JzKettleCard extends HTMLElement {
       if (this._hot() || this._wait) return;
       this._askOff();
       this._target = Number(d.preset);
-    } else if (d.toggle) this._call(this._c[d.toggle], "toggle");
+    } else if (d.toggle === "keep_warm") this._toggleWarm();
+    else if (d.toggle) this._call(this._c[d.toggle], "toggle");
     else if (d.step === "target") {
       this._askOff();
       const [min, max, step] = this._targetLimits();
@@ -591,21 +611,24 @@ class JzKettleCard extends HTMLElement {
     } else if (d.step) this._stepTo(d.step, Number(d.dir));
     this._render();
   }
+  _warmLimits() { // some kettles report a wider range than they accept
+    const [min, max, own] = this._f ? this._limits("keep_warm_temperature", 104, 212) : this._limits("keep_warm_temperature", 40, 90);
+    return [Number(this._c.keep_warm_min ?? Math.max(min, this._f ? 104 : 40)), Number(this._c.keep_warm_max ?? max), own];
+  }
   _stepTo(key, dir) {
-    const time = key === "keep_warm_time";
-    let [min, max, own] = time ? this._limits(key, 60, 1440) : this._f ? this._limits(key, 104, 212) : this._limits(key, 40, 90);
-    if (!time) { // some kettles report a wider range than they accept
-      min = Number(this._c.keep_warm_min ?? Math.max(min, this._f ? 104 : 40));
-      max = Number(this._c.keep_warm_max ?? max);
-    }
+    const time = key === "keep_warm_time", [min, max, own] = time ? this._limits(key, 60, 1440) : this._warmLimits();
     const step = Math.max(own, time ? (this._timeInHours() ? 1 : max <= 120 ? 10 : 60) : 5);
     const now = this._num(key);
-    this._pending[key] = clamp((Number.isFinite(now) ? now : min) + step * dir, min, max);
+    this._put(key, clamp((Number.isFinite(now) ? now : min) + step * dir, min, max), 700);
+  }
+  // Show a value at once and send it a little later, so that quick taps send only the last one
+  _put(key, value, delay) {
+    this._pending[key] = value;
     this._timers = this._timers ?? {};
     clearTimeout(this._timers[key]);
     this._timers[key] = setTimeout(() => {
       if (key in this._pending) this._call(this._c[key], "set_value", { value: this._pending[key] });
-    }, 700);
+    }, delay);
   }
 
   _tap() {

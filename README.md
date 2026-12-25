@@ -51,7 +51,7 @@ target: number.kettle_target_temperature
 | `switch` | | Turns heating on and off |
 | `target` | | Number with the target temperature |
 | `lifted` | | Binary sensor that is on while the kettle is off its base |
-| `keep_warm` | | Switch for keep-warm |
+| `keep_warm` | | Switch for keep-warm. Turning it on sets the keep-warm temperature to the one you are heating to, unless that is above its maximum, like boiling. Turning it off also stops a kettle that is already keeping warm |
 | `keep_warm_temperature`, `keep_warm_time` | | Numbers for keep-warm, shown while it is on |
 | `keep_warm_min`, `keep_warm_max` | 40 °C, the number's maximum | Limits, for kettles that report a wider range than they accept |
 | `do_not_disturb` | | Switch for do-not-disturb |
