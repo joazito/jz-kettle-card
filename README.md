@@ -19,11 +19,11 @@ It works with ordinary sensor, switch and number entities, so it doesn't depend 
 
 ## Install
 
-**Home Assistant 2026.11 or newer:** go to **Settings → Marketplace → Add from link**, paste `https://github.com/joazito/jz-kettle-card` and select **Add**. The first time, it asks you to connect a GitHub account. Then open *JZ Kettle Card* in the list, install it and reload the page. Or [open it in your Home Assistant](https://my.home-assistant.io/redirect/marketplace_repository/?owner=joazito&repository=jz-kettle-card&category=plugin).
+**Home Assistant 2026.11 or newer:** go to **Settings → Marketplace**, search for *JZ Kettle Card*, install it and reload the page. Or [open it in your Home Assistant](https://my.home-assistant.io/redirect/marketplace_repository/?owner=joazito&repository=jz-kettle-card&category=plugin).
 
-**Home Assistant 2026.10 or older, with HACS:** open HACS, select the three dots, then *Custom repositories*. Add the same link with the type *Dashboard*, then download the card and reload the page.
+**Home Assistant 2026.10 or older, with HACS:** open HACS, search for *JZ Kettle Card*, download it and reload the page.
 
-This is a dashboard card, not an app. If you see "is not a valid app repository", the link was added to the app store instead.
+If it doesn't show up in the search, reload the Marketplace or HACS and try again: new cards can take a few hours to appear. This is a dashboard card, not an app, so its link doesn't work in the app store ("is not a valid app repository").
 
 **By hand:** copy `dist/jz-kettle-card.js` to `/config/www/` and add `/local/jz-kettle-card.js` as a *JavaScript module* under Settings → Dashboards → Resources.
 
